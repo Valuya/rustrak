@@ -27,7 +27,23 @@ Sentry.init({
 
 The SDK sends a recording in segments, a few seconds of the session each, as `replay_event` and `replay_recording` envelope items. Rustrak stores each segment once, however often the SDK retries it. A replay recorded only because of an error has the type **On error**; one sampled from the start has the type **Session**.
 
-By default the SDK masks all text and blocks media before anything leaves the browser. `maskAllText`, `blockAllMedia` and the other privacy options of `replayIntegration` are how you choose what is recorded: Rustrak does not change the recording.
+By default the SDK masks all text and blocks media before anything leaves the browser. `maskAllText`, `blockAllMedia` and the other privacy options of `replayIntegration` are how you choose what is recorded.
+
+## Scrubbing
+
+What the SDK leaves unmasked can still hold a secret: a card number typed into a field you unmasked, a token in an attribute, a password in a fetched URL. As Sentry's Relay does, Rustrak scrubs each recording as it stores it, and every string in it becomes `[Filtered]` where it holds:
+
+- a card number (13 to 19 digits that pass the Luhn check),
+- the body of a PEM private key,
+- the `user:password` of a URL,
+- a bearer token,
+- a US social security number,
+- anything at all, under a key named like a secret (`password`, `secret`, `token`, `auth`, `api_key`, `cookie`, `credentials`, `private_key`...), such as a `data-auth-token` attribute or an `Authorization` header,
+- an IPv4 or IPv6 address, when the project stores no IP addresses.
+
+The replay's visited URLs are scrubbed the same way. Who the user is stays. A recording is scrubbed while it is read, so a large one still never sits whole in memory.
+
+It is on for every project. Turn it off under **Settings → Data → Scrub session replays**, for instance to debug a form whose content matters more than its privacy; it applies to what arrives from then on, and recordings already stored stay as they were stored.
 
 Replays can be turned off per project under **Settings → Data → Products**. While off, the server drops them.
 

@@ -2809,6 +2809,10 @@ export type ProjectResponse = {
      */
     scrub_ip_addresses: boolean;
     /**
+     * Whether session replay recordings are scrubbed as they are stored.
+     */
+    scrub_replays: boolean;
+    /**
      * The DSN's public key: its 32 hex digits in hyphenated UUID form
      * (8-4-4-4-12), not necessarily an RFC 4122 UUID. The DSN carries the
      * same key without hyphens.
@@ -4541,6 +4545,14 @@ export type UpdateProject = {
      * IP Addresses"). Applies to what arrives from then on.
      */
     scrub_ip_addresses?: boolean | null;
+    /**
+     * Scrubs session replay recordings as they are stored: card numbers,
+     * private keys, passwords in URLs, bearer tokens, social security
+     * numbers, values under keys that name a secret, and IP addresses when
+     * those are not stored either. On by default. Applies to what arrives
+     * from then on.
+     */
+    scrub_replays?: boolean | null;
     /**
      * New slug, slugified before storing.
      *
@@ -7345,6 +7357,10 @@ export type ProjectsListResponses = {
              * Whether the client's IP address is left out of what is stored.
              */
             scrub_ip_addresses: boolean;
+            /**
+             * Whether session replay recordings are scrubbed as they are stored.
+             */
+            scrub_replays: boolean;
             /**
              * The DSN's public key: its 32 hex digits in hyphenated UUID form
              * (8-4-4-4-12), not necessarily an RFC 4122 UUID. The DSN carries the

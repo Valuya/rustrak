@@ -291,6 +291,9 @@ pub async fn process_envelope(
                     event,
                     recording,
                     remote_addr.as_deref(),
+                    project
+                        .scrub_replays
+                        .then_some(super::pii::Rules { ips: scrub_ip }),
                     ingested_at,
                 )
                 .await,
