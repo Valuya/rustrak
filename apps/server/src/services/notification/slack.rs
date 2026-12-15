@@ -388,11 +388,13 @@ mod tests {
                 first_seen: Utc::now(),
                 last_seen: Utc::now(),
                 event_count: 5,
+                culprit: None,
             },
             issue_url: "https://example.com/issues/abc-123".to_string(),
             event: crate::models::EventInfo {
                 id: "00000000000000000000000000000000".to_string(),
                 url: "https://example.com/events/test".to_string(),
+                environment: None,
             },
             actor: "Rustrak".to_string(),
         }

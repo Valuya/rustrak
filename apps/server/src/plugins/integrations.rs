@@ -124,6 +124,8 @@ impl Caller {
                         ProviderType::Email => it::IntegrationKind::Email,
                         ProviderType::Webhook => it::IntegrationKind::Webhook,
                         ProviderType::CustomWebhook => it::IntegrationKind::CustomWebhook,
+                        // No world has a kind for it; the manifest refuses it.
+                        ProviderType::GoogleChat => continue,
                     };
                     shared.push(it::Integration {
                         id: id.unsigned_abs(),

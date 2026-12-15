@@ -1,12 +1,12 @@
 ---
-description: "Alert your team on new issues, regressions and user feedback through Slack, email, webhooks or a custom webhook."
+description: "Alert your team on new issues, regressions and user feedback through Slack, Google Chat, email, webhooks or a custom webhook."
 ---
 
 # Alerts
 
 An alert tells your team when something happens in a project: a new issue, a regression, a user's feedback. It has two parts:
 
-- **Channels** say where to send: Slack, email, a webhook or a custom webhook. They are shared by every project and live in **Settings → Integrations**.
+- **Channels** say where to send: Slack, Google Chat, email, a webhook or a custom webhook. They are shared by every project and live in **Settings → Integrations**.
 - **Alerts** say when to send and to which channels. Each project has its own, under **Alerts** in its sidebar.
 
 ## Add a channel
@@ -21,6 +21,24 @@ Two ways to connect:
 
 - **Incoming webhook**: create one in Slack ([Incoming Webhooks](https://api.slack.com/messaging/webhooks)) and paste its `https://hooks.slack.com/...` URL. Messages go to the channel the webhook was made for.
 - **Bot token**: paste a token starting with `xoxb-`. Each alert then names the Slack channel to post in (`#alerts` or an ID like `C1234567890`), so one bot serves many channels.
+
+### Google Chat
+
+Alerts go to a Google Chat space through the space's incoming webhook:
+
+1. In Google Chat, open the space, click its name and choose **Apps & integrations**.
+2. Click **Webhooks**, then **Add webhook**, give it a name and save.
+3. Copy the webhook URL and paste it in Rustrak, under **Settings → Integrations → Google Chat**.
+
+The URL looks like `https://chat.googleapis.com/v1/spaces/<space>/messages?key=...&token=...`. Only `chat.googleapis.com` addresses of that shape are accepted, so a link to the space itself or any other URL is refused when you save. The key and token in it are what lets anyone post to the space, so Rustrak stores the URL as a secret and never shows it again: to change it, paste a new one; leave the field empty to keep the stored one.
+
+Each issue gets its own thread. The first alert about an issue starts it, and every later alert about the same issue (a regression, an escalation, new feedback) replies under it, so a busy space stays readable. A test message is posted on its own.
+
+Each message is a card with the issue's title, the project, the environment, level and culprit (when the event has them), when the issue was first and last seen, its event count, and a **View in Rustrak** button that opens the issue.
+
+The webhook always posts to its own space, so an alert has nothing to route: pick the channel and that is all. To reach another space, add a channel with that space's webhook. If Google answers `429` (too many requests), Rustrak waits briefly and tries again; if it is still refused, the delivery is retried later on the normal alert retry schedule.
+
+Plugins cannot send to Google Chat.
 
 ### Email
 
@@ -124,7 +142,7 @@ Open a project, go to **Alerts** and click **New alert**:
 | **Environments** | Only events from these. **All** by default |
 | **Level** | Only events at this level or higher. An event with no level counts as `error` |
 | **After this many events** | New issues only: wait until the issue has this many events, then alert once |
-| **Notify** | One or more channels. Email asks for recipients, a Slack bot for a channel, and a webhook can take its own URL here |
+| **Notify** | One or more channels. Email asks for recipients, a Slack bot for a channel, and a webhook can take its own URL here. Google Chat and a Slack incoming webhook need nothing more |
 | **At most** | How often this alert can notify about the same issue: every time, every 5 minutes, once an hour, once a day, or any number of minutes |
 
 The summary on the right reads the alert back in a sentence before you save. **Send a test** sends a sample through the chosen channels.

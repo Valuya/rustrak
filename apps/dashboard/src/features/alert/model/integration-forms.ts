@@ -26,6 +26,10 @@ export const SLACK_FIELD_MAP: ServerFieldMap = {
   'credentials.token': 'token',
 };
 
+export const GOOGLE_CHAT_FIELD_MAP: ServerFieldMap = {
+  'credentials.webhook_url': 'webhook_url',
+};
+
 export const EMAIL_FIELD_MAP: ServerFieldMap = {
   'credentials.smtp_host': 'smtp_host',
   'credentials.smtp_port': 'smtp_port',
@@ -220,6 +224,88 @@ export function slackFormSchema(t: Translate) {
   );
 }
 
+/** Google's host for every Chat space webhook; nothing else is one. */
+const GOOGLE_CHAT_HOST = 'chat.googleapis.com';
+
+/**
+ * Why this Google Chat space webhook URL cannot be used, or `null`.
+ *
+ * The same rules the server applies: HTTPS on `chat.googleapis.com` and
+ * nothing else (no port, no user), a space's `/v1/spaces/<space>/messages`,
+ * and the `key` and `token` Google puts in the query. Checked here as well so
+ * a paste of the space's own address, rather than its webhook, is caught at
+ * the field instead of after a round trip.
+ *
+ * Blank while editing is not an answer: the server never returns the stored
+ * URL (it carries the webhook's key and token), so an untouched field means
+ * "leave it alone".
+ */
+export function googleChatWebhookUrlProblem(
+  url: string | undefined,
+  isEdit: boolean,
+  t: Translate,
+): string | null {
+  if (!url || url.trim() === '') {
+    return isEdit ? null : t('validation.webhookUrlRequired');
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(url.trim());
+  } catch {
+    return t('validation.validUrl');
+  }
+
+  const segments = parsed.pathname.split('/').slice(1);
+  const isSpaceMessages =
+    segments.length === 4 &&
+    segments[0] === 'v1' &&
+    segments[1] === 'spaces' &&
+    segments[2] !== '' &&
+    segments[3] === 'messages';
+  const has = (name: string) =>
+    parsed.searchParams.getAll(name).some((value) => value !== '');
+
+  if (
+    parsed.protocol !== 'https:' ||
+    parsed.hostname !== GOOGLE_CHAT_HOST ||
+    parsed.port !== '' ||
+    parsed.username !== '' ||
+    parsed.password !== '' ||
+    !isSpaceMessages ||
+    !has('key') ||
+    !has('token')
+  ) {
+    return t('validation.googleChatWebhookUrl');
+  }
+
+  return null;
+}
+
+export function googleChatFormSchema(t: Translate) {
+  return z
+    .object({
+      name: z.string().min(1, t('validation.nameRequired')).max(255),
+      is_edit: z.boolean(),
+      webhook_url: z.string().optional(),
+      is_enabled: z.boolean(),
+    })
+    .superRefine((data, ctx) => {
+      const problem = googleChatWebhookUrlProblem(
+        data.webhook_url,
+        data.is_edit,
+        t,
+      );
+      if (problem) {
+        ctx.addIssue({
+          code: 'custom',
+          message: problem,
+          path: ['webhook_url'],
+        });
+      }
+    });
+}
+
 export function emailFormSchema(t: Translate) {
   return z.object({
     name: z.string().min(1, t('validation.nameRequired')).max(255),
@@ -263,6 +349,9 @@ export function customWebhookFormSchema(t: Translate) {
 
 export type WebhookFormData = z.infer<ReturnType<typeof webhookFormSchema>>;
 export type SlackFormData = z.infer<ReturnType<typeof slackFormSchema>>;
+export type GoogleChatFormData = z.infer<
+  ReturnType<typeof googleChatFormSchema>
+>;
 export type EmailFormData = z.infer<ReturnType<typeof emailFormSchema>>;
 export type CustomWebhookFormData = z.infer<
   ReturnType<typeof customWebhookFormSchema>
@@ -306,6 +395,20 @@ export function slackDefaults(
     // Never seeded from the integration: the server does not return the bot
     // token, and an empty field means "leave the stored one alone".
     token: '',
+    is_enabled: integration?.is_enabled ?? true,
+  };
+}
+
+export function googleChatDefaults(
+  integration: AlertIntegration | null,
+): GoogleChatFormData {
+  return {
+    name: integration?.name ?? '',
+    is_edit: integration !== null,
+    // Never seeded from the integration: the URL carries the webhook's key
+    // and token, the server returns it masked, and an empty field means
+    // "leave the stored one alone".
+    webhook_url: '',
     is_enabled: integration?.is_enabled ?? true,
   };
 }

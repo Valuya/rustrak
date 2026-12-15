@@ -131,6 +131,22 @@ const slackRouting: RoutingBehaviour = {
   read: stringFields,
 };
 
+/**
+ * A space webhook posts to its own space and nowhere else, so a rule has
+ * nothing to choose: no fields, nothing to check, an empty override.
+ */
+const googleChatRouting: RoutingBehaviour = {
+  needs: () => ({
+    needsChannel: false,
+    needsRecipients: false,
+    needsUrl: false,
+    hasRoutingFields: false,
+  }),
+  validate: () => null,
+  override: () => ({}),
+  read: stringFields,
+};
+
 /** An SMTP account is a sender, never a destination: the rule supplies those. */
 const emailRouting: RoutingBehaviour = {
   needs: () => ({
@@ -204,6 +220,7 @@ const webhookRouting: RoutingBehaviour = {
 
 const ROUTING_BEHAVIOUR: Record<ProviderType, RoutingBehaviour> = {
   slack: slackRouting,
+  google_chat: googleChatRouting,
   email: emailRouting,
   webhook: webhookRouting,
   custom_webhook: webhookRouting,

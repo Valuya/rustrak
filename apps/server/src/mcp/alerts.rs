@@ -53,7 +53,7 @@ pub struct UpdateRuleArgs {
 #[tool_router(router = alert_tools, vis = "pub(super)")]
 impl RustrakMcp {
     #[tool(
-        description = "List all configured alert notification channels (Slack, email, webhook, custom webhook, etc.).",
+        description = "List all configured alert notification channels (Slack, Google Chat, email, webhook, custom webhook, etc.).",
         annotations(read_only_hint = true)
     )]
     async fn list_alert_channels(&self, Parameters(_): Parameters<NoArgs>) -> CallToolResult {
@@ -61,7 +61,7 @@ impl RustrakMcp {
     }
 
     #[tool(
-        description = "Create an alert notification channel. provider_type is one of slack, email, webhook, custom_webhook. credentials is provider-specific: a custom_webhook takes { template, url?, secret?, headers? } where template is the JSON body with alert fields written as {{ issue.title }}; values are escaped for wherever they sit. The server validates the credentials and renders the template against a sample alert before saving.",
+        description = "Create an alert notification channel. provider_type is one of slack, google_chat, email, webhook, custom_webhook. credentials is provider-specific: a google_chat takes { webhook_url } (the space's incoming webhook on chat.googleapis.com); a custom_webhook takes { template, url?, secret?, headers? } where template is the JSON body with alert fields written as {{ issue.title }}; values are escaped for wherever they sit. The server validates the credentials and renders the template against a sample alert before saving.",
         annotations(destructive_hint = false)
     )]
     async fn create_alert_channel(

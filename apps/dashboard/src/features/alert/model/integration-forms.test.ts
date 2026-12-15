@@ -3,6 +3,9 @@ import type { Translate } from '@/shared/lib/error-copy';
 import {
   customWebhookDefaults,
   customWebhookFormSchema,
+  GOOGLE_CHAT_FIELD_MAP,
+  googleChatDefaults,
+  googleChatFormSchema,
   headersFromRows,
   slackFormSchema,
   webhookDefaults,
@@ -149,6 +152,94 @@ const customWebhook = (over: Record<string, unknown>) => ({
   headers: [],
   is_enabled: true,
   ...over,
+});
+
+describe('googleChatFormSchema', () => {
+  const chatSchema = googleChatFormSchema(t);
+  const URL_OK =
+    'https://chat.googleapis.com/v1/spaces/AAAA123/messages?key=k-1&token=t-1';
+
+  const chat = (webhook_url: string, is_edit = false) => ({
+    name: 'Ops space',
+    is_edit,
+    webhook_url,
+    is_enabled: true,
+  });
+
+  function chatIssue(input: Record<string, unknown>): [string, string] | null {
+    const result = chatSchema.safeParse(input);
+    if (result.success) return null;
+    const issue = result.error.issues[0];
+    return [issue.path.join('.'), issue.message];
+  }
+
+  it('accepts a space webhook URL', () => {
+    expect(chatIssue(chat(URL_OK))).toBeNull();
+  });
+
+  it('requires a URL when creating', () => {
+    expect(chatIssue(chat('  '))).toEqual([
+      'webhook_url',
+      'validation.webhookUrlRequired',
+    ]);
+  });
+
+  it('reads a blank URL on edit as "keep the stored one"', () => {
+    expect(chatIssue(chat('', true))).toBeNull();
+  });
+
+  it('still judges a URL typed on edit', () => {
+    expect(chatIssue(chat('https://example.test/x', true))).toEqual([
+      'webhook_url',
+      'validation.googleChatWebhookUrl',
+    ]);
+  });
+
+  it('rejects something that is not a URL at all', () => {
+    expect(chatIssue(chat('not a url'))).toEqual([
+      'webhook_url',
+      'validation.validUrl',
+    ]);
+  });
+
+  it.each([
+    'http://chat.googleapis.com/v1/spaces/A/messages?key=k&token=t',
+    'https://chat.googleapis.com.evil.example/v1/spaces/A/messages?key=k&token=t',
+    'https://evil.example/v1/spaces/A/messages?key=k&token=t',
+    'https://chat.googleapis.com:8443/v1/spaces/A/messages?key=k&token=t',
+    'https://user@chat.googleapis.com/v1/spaces/A/messages?key=k&token=t',
+    'https://chat.googleapis.com/v1/spaces/A/members?key=k&token=t',
+    'https://chat.googleapis.com/v1/spaces//messages?key=k&token=t',
+    'https://chat.googleapis.com/v1/spaces/A/messages/?key=k&token=t',
+    'https://chat.googleapis.com/v1/spaces/A/messages?key=k',
+    'https://chat.googleapis.com/v1/spaces/A/messages?token=t',
+    'https://chat.googleapis.com/v1/spaces/A/messages?key=&token=t',
+  ])('rejects %s, as the server does', (url) => {
+    expect(chatIssue(chat(url))).toEqual([
+      'webhook_url',
+      'validation.googleChatWebhookUrl',
+    ]);
+  });
+
+  it('never seeds the stored URL, which the server only returns masked', () => {
+    const defaults = googleChatDefaults({
+      name: 'Ops',
+      is_enabled: false,
+      credentials: { webhook_url: '****' },
+    } as unknown as Parameters<typeof googleChatDefaults>[0]);
+    expect(defaults).toEqual({
+      name: 'Ops',
+      is_edit: true,
+      webhook_url: '',
+      is_enabled: false,
+    });
+  });
+
+  it('marks the URL input for a server error about credentials.webhook_url', () => {
+    expect(GOOGLE_CHAT_FIELD_MAP['credentials.webhook_url']).toBe(
+      'webhook_url',
+    );
+  });
 });
 
 describe('customWebhookFormSchema', () => {

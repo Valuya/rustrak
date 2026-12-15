@@ -1058,6 +1058,7 @@
       "validHttpUrl": "必须是有效的 http/https URL",
       "webhookUrlRequired": "必须填写 Webhook URL",
       "slackWebhookUrl": "必须是有效的 Slack Webhook URL（https://hooks.slack.com/...）",
+      "googleChatWebhookUrl": "必须是 Google Chat 聊天室的 Webhook URL（https://chat.googleapis.com/v1/spaces/.../messages?key=...&token=...）",
       "validUrl": "请输入有效的 URL",
       "botTokenRequired": "必须填写 Bot token",
       "botTokenPrefix": "Bot token 必须以 xoxb- 开头",
@@ -1250,6 +1251,19 @@
       "updated": "Slack 集成已更新",
       "created": "Slack 集成已创建"
     },
+    "googleChat": {
+      "description": "每个聊天室 Webhook 只发布到它自己的聊天室。同一问题的所有告警都会进入同一个会话串。",
+      "namePlaceholder": "例如：运维聊天室",
+      "webhookUrlLabel": "Webhook URL",
+      "webhookUrlPlaceholder": "https://chat.googleapis.com/v1/spaces/.../messages?key=...&token=...",
+      "webhookUrlDescription": "在 Google Chat 中打开聊天室，依次选择“应用和集成”、“Webhook”、“添加 Webhook”，然后复制 URL。它会作为密钥保存，之后不再显示。",
+      "testHint": "向聊天室发送一条测试消息。",
+      "addIntegration": "添加集成",
+      "fieldWebhookUrl": "该 Webhook URL",
+      "saveFailed": "保存 Google Chat 集成失败",
+      "updated": "Google Chat 集成已更新",
+      "created": "Google Chat 集成已创建"
+    },
     "email": {
       "titleNew": "配置邮件（SMTP）",
       "titleEdit": "编辑邮件集成",
@@ -1310,6 +1324,9 @@
     "providers": {
       "slack": {
         "description": "通过 Webhook 或 Bot token 向 Slack 频道发送告警。"
+      },
+      "googleChat": {
+        "description": "通过 Google Chat 聊天室的传入 Webhook 发送告警，每个问题一个会话串。"
       },
       "email": {
         "description": "通过 SMTP 邮件向任意收件人发送告警。"

@@ -64,6 +64,8 @@ pub fn validate_routing_override(
             }
             // webhook method: no routing constraints
         }
+        // A space webhook posts to its own space; nothing to route.
+        ProviderType::GoogleChat => {}
         ProviderType::Email => {
             let r: EmailRoutingOverride = serde_json::from_value(routing.clone()).map_err(|e| {
                 AppError::Validation(format!("Invalid Email routing_override: {e}"))
@@ -425,11 +427,13 @@ pub async fn test_channel(
             first_seen: Utc::now(),
             last_seen: Utc::now(),
             event_count: 1,
+            culprit: None,
         },
         issue_url: "https://example.com/test".to_string(),
         event: crate::models::EventInfo {
             id: "00000000000000000000000000000000".to_string(),
             url: "https://example.com/events/test".to_string(),
+            environment: None,
         },
         actor: "Rustrak Test".to_string(),
     };

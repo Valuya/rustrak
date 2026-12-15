@@ -2911,7 +2911,7 @@ export type ProjectStorage = {
 /**
  * Type of notification provider (replaces ChannelType)
  */
-export type ProviderType = 'webhook' | 'email' | 'slack' | 'custom_webhook';
+export type ProviderType = 'webhook' | 'email' | 'slack' | 'custom_webhook' | 'google_chat';
 
 /**
  * One run of a query: the query as it ran, how long it took, and the
