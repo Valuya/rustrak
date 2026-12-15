@@ -1725,10 +1725,30 @@
       "title": "暂无回放",
       "description": "在浏览器 SDK 中添加 replayIntegration，并设置 replaysSessionSampleRate 或 replaysOnErrorSampleRate。录像会显示在这里。"
     },
-    "newer": "较新",
-    "older": "较早",
-    "pageOf": "第 {page} 页，共 {pages} 页",
     "withErrors": "有错误",
+    "columns": {
+      "replay": "回放",
+      "browser": "浏览器",
+      "duration": "时长",
+      "errors": "错误",
+      "size": "大小",
+      "started": "开始"
+    },
+    "fields": {
+      "user": "用户",
+      "environment": "环境",
+      "release": "版本"
+    },
+    "sort": {
+      "shortest": "最短优先",
+      "longest": "最长优先",
+      "fewest": "错误最少优先",
+      "most": "错误最多优先",
+      "oldest": "最早优先",
+      "newest": "最新优先"
+    },
+    "search": "搜索访问过的 URL…",
+    "emptyFiltered": "没有匹配的回放。",
     "anonymous": "匿名",
     "errors": "{count, plural, =0 {无错误} other {# 个错误}}",
     "segments": "{count, plural, other {# 个分段}}",

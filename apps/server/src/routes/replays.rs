@@ -38,6 +38,19 @@ pub struct ListReplaysQuery {
     /// Only the replays during which the SDK saw an error.
     #[serde(default)]
     pub with_errors: bool,
+    /// Only the replays that visited a URL containing this, case aside.
+    pub url: Option<String>,
+    /// Only the replays whose user's id, email or name contains this, case
+    /// aside, or whose IP address is this one.
+    pub user: Option<String>,
+    /// `started` (default), `duration` or `errors`.
+    #[serde(default)]
+    #[cfg_attr(feature = "openapi", param(inline))]
+    pub sort: crate::models::replay::ReplaySort,
+    /// `desc` (default) or `asc`.
+    #[serde(default)]
+    #[cfg_attr(feature = "openapi", param(inline))]
+    pub order: crate::pagination::SortOrder,
 }
 
 #[cfg_attr(feature = "openapi", utoipa::path(
@@ -50,7 +63,7 @@ pub struct ListReplaysQuery {
         ListReplaysQuery,
     ),
     responses(
-        (status = 200, description = "A page of replays, the latest started first", body = inline(crate::pagination::OffsetPaginatedResponse<crate::models::replay::ReplaySummary>)),
+        (status = 200, description = "A page of replays, the latest started first unless sorted otherwise", body = inline(crate::pagination::OffsetPaginatedResponse<crate::models::replay::ReplaySummary>)),
         (status = 400, description = "An invalid page size", body = crate::error::ErrorResponse),
         (status = 401, description = "Unauthorized", body = crate::error::ErrorResponse),
         (status = 403, description = "Forbidden", body = crate::error::ErrorResponse),
@@ -58,7 +71,8 @@ pub struct ListReplaysQuery {
     ),
     security(("bearer_auth" = [])),
 ))]
-/// Lists a project's session replays, the latest started first.
+/// Lists a project's session replays, the latest started first, or by
+/// duration or error count.
 pub async fn list_replays(
     pool: web::Data<DbPool>,
     path: web::Path<i32>,
@@ -75,6 +89,10 @@ pub async fn list_replays(
         release: given(&query.release),
         period_hours: crate::routes::period::parse_period_hours(query.period.as_deref()),
         with_errors: query.with_errors,
+        url: given(&query.url),
+        user: given(&query.user),
+        sort: query.sort,
+        order: query.order,
     };
     let (items, total) =
         ReplayService::list(pool.get_ref(), project_id, &filter, page, per_page).await?;

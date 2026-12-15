@@ -37,6 +37,7 @@ mod logs;
 mod metrics;
 mod monitors;
 mod projects;
+mod replays;
 mod schedules;
 mod sessions;
 mod spans;
@@ -66,6 +67,7 @@ static TOOLS: LazyLock<ToolRouter<RustrakMcp>> = LazyLock::new(|| {
         + RustrakMcp::metric_tools()
         + RustrakMcp::monitor_tools()
         + RustrakMcp::project_tools()
+        + RustrakMcp::replay_tools()
         + RustrakMcp::schedule_tools()
         + RustrakMcp::session_tools()
         + RustrakMcp::span_tools()

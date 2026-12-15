@@ -1725,10 +1725,30 @@
       "title": "Aucun replay pour le moment",
       "description": "Ajoutez replayIntegration au SDK navigateur et définissez replaysSessionSampleRate ou replaysOnErrorSampleRate. Les enregistrements apparaîtront ici."
     },
-    "newer": "Plus récents",
-    "older": "Plus anciens",
-    "pageOf": "Page {page} sur {pages}",
     "withErrors": "Avec erreurs",
+    "columns": {
+      "replay": "Replay",
+      "browser": "Navigateur",
+      "duration": "Durée",
+      "errors": "Erreurs",
+      "size": "Taille",
+      "started": "Début"
+    },
+    "fields": {
+      "user": "Utilisateur",
+      "environment": "Environnement",
+      "release": "Version"
+    },
+    "sort": {
+      "shortest": "Les plus courts d’abord",
+      "longest": "Les plus longs d’abord",
+      "fewest": "Le moins d’erreurs d’abord",
+      "most": "Le plus d’erreurs d’abord",
+      "oldest": "Les plus anciens d’abord",
+      "newest": "Les plus récents d’abord"
+    },
+    "search": "Rechercher dans les URL visitées…",
+    "emptyFiltered": "Aucun replay ne correspond.",
     "anonymous": "Anonyme",
     "errors": "{count, plural, =0 {Aucune erreur} =1 {# erreur} other {# erreurs}}",
     "segments": "{count, plural, =1 {# segment} other {# segments}}",

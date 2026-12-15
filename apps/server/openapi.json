@@ -13371,7 +13371,7 @@
         "tags": [
           "Replays"
         ],
-        "summary": "Lists a project's session replays, the latest started first.",
+        "summary": "Lists a project's session replays, the latest started first, or by\nduration or error count.",
         "operationId": "replays.list",
         "parameters": [
           {
@@ -13451,11 +13451,64 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "url",
+            "in": "query",
+            "description": "Only the replays that visited a URL containing this, case aside.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "description": "Only the replays whose user's id, email or name contains this, case\naside, or whose IP address is this one.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "`started` (default), `duration` or `errors`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What a list of replays is sorted by.",
+              "enum": [
+                "started",
+                "duration",
+                "errors"
+              ]
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "description": "`desc` (default) or `asc`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort order direction",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "A page of replays, the latest started first",
+            "description": "A page of replays, the latest started first unless sorted otherwise",
             "content": {
               "application/json": {
                 "schema": {
