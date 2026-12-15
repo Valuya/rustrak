@@ -116,6 +116,7 @@ pub mod monitor;
 pub mod project;
 pub mod rbac;
 pub mod release;
+pub mod replay;
 pub mod resolution;
 pub mod role;
 pub mod saved_view;

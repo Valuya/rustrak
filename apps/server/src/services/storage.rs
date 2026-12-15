@@ -1223,6 +1223,20 @@ impl StorageService {
                     on_batch(counts);
                     crate::db::maintenance::yield_to_writers().await;
                 }
+                // Replays age out with the errors they explain, by when they
+                // ended, so one still recording stays whole. A replay holds
+                // many segments: fewer per statement.
+                while crate::services::replay::ReplayService::delete_expired(
+                    pool,
+                    project_id,
+                    cutoff,
+                    (batch_size / 10).max(1),
+                )
+                .await?
+                    > 0
+                {
+                    crate::db::maintenance::yield_to_writers().await;
+                }
             }
         }
         Ok(())

@@ -154,6 +154,7 @@
     "overviewDescription": "Starea de sănătate, volumul și cele mai recente probleme dintr-o privire.",
     "issuesDescription": "Erori și excepții, grupate după fingerprint.",
     "releasesDescription": "Implementările și starea fiecărei versiuni.",
+    "replaysDescription": "Înregistrări de sesiune cu ce a făcut utilizatorul înainte de o eroare.",
     "performanceDescription": "Duratele tranzacțiilor și cascadele de span-uri.",
     "webVitalsDescription": "Cât de repede se încarcă și răspunde fiecare pagină pentru utilizatori reali.",
     "agentsDescription": "Trace-urile agenților AI și span-urile din interiorul lor.",
@@ -919,6 +920,7 @@
       "overview": "Prezentare generală",
       "issues": "Probleme",
       "releases": "Lansări",
+      "replays": "Replay-uri",
       "performance": "Performanță",
       "webVitals": "Web Vitals",
       "agents": "Agenți",
@@ -1714,6 +1716,45 @@
     "search": "Caută versiuni…",
     "environment": "Mediu"
   },
+  "replays": {
+    "title": "Replay-uri",
+    "listTitle": "Replay-uri",
+    "detailTitle": "Replay",
+    "count": "{count, plural, =1 {# replay} other {# replay-uri}}",
+    "empty": {
+      "title": "Încă nu există replay-uri",
+      "description": "Adăugați replayIntegration în SDK-ul de browser și setați replaysSessionSampleRate sau replaysOnErrorSampleRate. Înregistrările vor apărea aici."
+    },
+    "newer": "Mai noi",
+    "older": "Mai vechi",
+    "pageOf": "Pagina {page} din {pages}",
+    "withErrors": "Cu erori",
+    "anonymous": "Anonim",
+    "errors": "{count, plural, =0 {Fără erori} =1 {# eroare} other {# erori}}",
+    "segments": "{count, plural, =1 {# segment} other {# segmente}}",
+    "delete": "Șterge replay-ul",
+    "deleteConfirm": "Ștergeți acest replay și înregistrarea lui? Acțiunea este ireversibilă.",
+    "recordingFailed": "Înregistrarea nu a putut fi încărcată.",
+    "noSnapshot": "Această înregistrare nu are un instantaneu complet al paginii, deci nu poate fi redată.",
+    "playerFailed": "Playerul nu a putut porni.",
+    "facts": {
+      "type": "Tip",
+      "environment": "Mediu",
+      "release": "Versiune",
+      "browser": "Browser",
+      "os": "OS",
+      "device": "Dispozitiv"
+    },
+    "type": {
+      "session": "Sesiune",
+      "buffer": "La eroare"
+    },
+    "errorsTitle": "{count, plural, =1 {# eroare} other {# erori}}",
+    "errorsNotStored": "{count, plural, =1 {# eroare raportată de SDK nu este stocată aici.} other {# erori raportate de SDK nu sunt stocate aici.}}",
+    "noErrors": "Nicio eroare în timpul acestui replay.",
+    "pages": "Pagini vizitate",
+    "watchEventReplay": "Vedeți replay-ul acestui eveniment"
+  },
   "transactions": {
     "measurements": {
       "lcp": "LCP",
@@ -2461,6 +2502,7 @@
         "showOlderFailed": "Nu s-a putut încărca feedbackul mai vechi."
       },
       "sectionAttachments": "Atașamente",
+      "sectionReplay": "Replay",
       "attachmentDownload": "Descarcă",
       "attachmentsFailed": "Nu s-au putut încărca atașamentele",
       "userFeedbackFailed": "Nu s-a putut încărca feedbackul utilizatorilor"
@@ -2789,6 +2831,7 @@
         "issues": "Erori și excepții, grupate în probleme.",
         "feedback": "Ce trimit utilizatorii prin widgetul de feedback.",
         "releases": "Sănătatea versiunilor, din sesiuni.",
+        "replays": "Înregistrări de sesiune, redate.",
         "performance": "Tranzacții și span-uri.",
         "logs": "Loguri structurate din SDK.",
         "metrics": "Contoare, gauge-uri și distribuții trimise de SDK.",
@@ -3541,6 +3584,7 @@
       "metrics": "Metrici",
       "sessions": "Sănătatea versiunilor",
       "releases": "Versiuni",
+      "replays": "Replay-uri",
       "source-maps": "Source maps și fișiere de depanare",
       "alert-rules": "Reguli de alertă",
       "monitors": "Monitoare cron",
@@ -3628,6 +3672,7 @@
       "metrics": "Metricile aplicației: contoare, gauge-uri și distribuții.",
       "sessions": "Sănătatea release-urilor: sesiuni și utilizatori fără crash.",
       "releases": "Release-uri, commiturile și deploy-urile lor.",
+      "replays": "Înregistrări de sesiune și segmentele lor.",
       "source-maps": "Source maps și fișiere de depanare pentru stack trace-uri lizibile.",
       "alert-rules": "Reguli care trimit notificări prin Slack, webhook sau e-mail când condițiile sunt îndeplinite.",
       "monitors": "Monitoare cron și check-in-urile lor.",

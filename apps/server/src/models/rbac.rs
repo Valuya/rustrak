@@ -106,6 +106,9 @@ catalog! {
     Logs = "logs", "monitoring", Project, [R];
     Metrics = "metrics", "monitoring", Project, [R];
     Sessions = "sessions", "monitoring", Project, [R];
+    // Recordings of what people did on a page: their own permission, as
+    // they show more of a person than an error does.
+    Replays = "replays", "monitoring", Project, [R, D];
     // Project: releases
     Releases = "releases", "releases", Project, [R, C, U, D];
     SourceMaps = "source-maps", "releases", Project, [R, C];

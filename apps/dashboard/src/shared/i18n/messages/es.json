@@ -154,6 +154,7 @@
     "overviewDescription": "Salud, volumen y últimos problemas de un vistazo.",
     "issuesDescription": "Errores y excepciones, agrupados por fingerprint.",
     "releasesDescription": "Despliegues y salud de cada versión.",
+    "replaysDescription": "Grabaciones de sesión de lo que hizo el usuario antes de un error.",
     "performanceDescription": "Duraciones de transacciones y cascadas de spans.",
     "webVitalsDescription": "Cómo cargan y responden tus páginas para usuarios reales.",
     "agentsDescription": "Trazas de agentes de IA y los spans que contienen.",
@@ -919,6 +920,7 @@
       "overview": "Resumen",
       "issues": "Problemas",
       "releases": "Versiones",
+      "replays": "Replays",
       "performance": "Rendimiento",
       "webVitals": "Web Vitals",
       "agents": "Agentes",
@@ -1714,6 +1716,45 @@
     "search": "Buscar versiones…",
     "environment": "Entorno"
   },
+  "replays": {
+    "title": "Replays",
+    "listTitle": "Replays",
+    "detailTitle": "Replay",
+    "count": "{count, plural, =1 {# replay} other {# replays}}",
+    "empty": {
+      "title": "Aún no hay replays",
+      "description": "Añade replayIntegration al SDK del navegador y define replaysSessionSampleRate o replaysOnErrorSampleRate. Las grabaciones aparecerán aquí."
+    },
+    "newer": "Más recientes",
+    "older": "Más antiguos",
+    "pageOf": "Página {page} de {pages}",
+    "withErrors": "Con errores",
+    "anonymous": "Anónimo",
+    "errors": "{count, plural, =0 {Sin errores} =1 {# error} other {# errores}}",
+    "segments": "{count, plural, =1 {# segmento} other {# segmentos}}",
+    "delete": "Eliminar replay",
+    "deleteConfirm": "¿Eliminar este replay y su grabación? No se puede deshacer.",
+    "recordingFailed": "No se pudo cargar la grabación.",
+    "noSnapshot": "Esta grabación no tiene una instantánea completa de la página, así que no se puede reproducir.",
+    "playerFailed": "El reproductor no pudo iniciarse.",
+    "facts": {
+      "type": "Tipo",
+      "environment": "Entorno",
+      "release": "Versión",
+      "browser": "Navegador",
+      "os": "SO",
+      "device": "Dispositivo"
+    },
+    "type": {
+      "session": "Sesión",
+      "buffer": "Al ocurrir un error"
+    },
+    "errorsTitle": "{count, plural, =1 {# error} other {# errores}}",
+    "errorsNotStored": "{count, plural, =1 {# error informado por el SDK no está guardado aquí.} other {# errores informados por el SDK no están guardados aquí.}}",
+    "noErrors": "Ningún error durante este replay.",
+    "pages": "Páginas visitadas",
+    "watchEventReplay": "Ver el replay de este evento"
+  },
   "transactions": {
     "measurements": {
       "lcp": "LCP",
@@ -2461,6 +2502,7 @@
         "showOlderFailed": "No se pudieron cargar los comentarios anteriores."
       },
       "sectionAttachments": "Adjuntos",
+      "sectionReplay": "Replay",
       "attachmentDownload": "Descargar",
       "attachmentsFailed": "No se pudieron cargar los adjuntos",
       "userFeedbackFailed": "No se pudo cargar el feedback de usuarios"
@@ -2789,6 +2831,7 @@
         "issues": "Errores y excepciones, agrupados en issues.",
         "feedback": "Lo que los usuarios envían desde el widget de feedback.",
         "releases": "Salud de las versiones, a partir de sesiones.",
+        "replays": "Grabaciones de sesión, reproducidas.",
         "performance": "Transacciones y spans.",
         "logs": "Logs estructurados del SDK.",
         "metrics": "Contadores, gauges y distribuciones enviados por el SDK.",
@@ -3541,6 +3584,7 @@
       "metrics": "Métricas",
       "sessions": "Salud de releases",
       "releases": "Releases",
+      "replays": "Replays",
       "source-maps": "Source maps y archivos de depuración",
       "alert-rules": "Reglas de alerta",
       "monitors": "Monitores cron",
@@ -3628,6 +3672,7 @@
       "metrics": "Métricas de la aplicación: contadores, gauges y distribuciones.",
       "sessions": "Salud de las releases: sesiones y usuarios sin crashes.",
       "releases": "Releases, sus commits y despliegues.",
+      "replays": "Grabaciones de sesión y sus segmentos.",
       "source-maps": "Source maps y archivos de depuración para ver stack traces legibles.",
       "alert-rules": "Reglas que envían notificaciones por Slack, webhook o email cuando se cumplen sus condiciones.",
       "monitors": "Monitores de cron y sus check-ins.",

@@ -43,6 +43,8 @@ impl Sink for Nowhere {
 const EMAIL: &str = "contract@example.test";
 const PASSWORD: &str = "contract-test-password";
 
+const CONTRACT_REPLAY: Uuid = Uuid::from_u128(0x36b75d9f_a11f_4545_9412_a96c41bdf691);
+
 /// Paths whose `GET` is a browser redirect, not a JSON API.
 const REDIRECTS: &[&str] = &[
     "/api/github/callback",
@@ -270,6 +272,36 @@ async fn seed(db: &TestDb) -> (Seed, String) {
     .await
     .unwrap();
 
+    // A replay of one segment, which the seeded event happened in.
+    let replay = rustrak::models::replay::ReplayEvent::parse(
+        json!({
+            "replay_id": CONTRACT_REPLAY.simple().to_string(),
+            "segment_id": 0,
+            "timestamp": now.timestamp() as f64,
+            "user": {"id": "42"},
+        })
+        .to_string()
+        .as_bytes(),
+        None,
+        now,
+    )
+    .unwrap();
+    let recording = rustrak::services::replay::store::transcode(
+        b"{\"segment_id\":0}\n[{\"type\":4,\"data\":{\"href\":\"https://a.test/\"},\"timestamp\":1}]",
+    )
+    .unwrap();
+    rustrak::services::replay::ReplayService::ingest(
+        &db.pool, project.id, &replay, &recording, now,
+    )
+    .await
+    .unwrap();
+    sqlx::query("UPDATE events SET replay_id = $1 WHERE id = $2")
+        .bind(CONTRACT_REPLAY)
+        .bind(event_row_id)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+
     let seed = Seed {
         project_id: project.id,
         project_slug: project.slug,
@@ -304,6 +336,8 @@ fn param_value(name: &str, path: &str, schema: &Value, seed: &Seed) -> String {
         "event_id" if path.contains("/events/sentry/") => seed.sdk_event_id.simple().to_string(),
         "event_id" => seed.event_row_id.to_string(),
         "transaction_id" => seed.transaction_id.to_string(),
+        "replay_id" => CONTRACT_REPLAY.to_string(),
+        "segment_id" => "0".into(),
         "span_id" => seed.span_row_id.to_string(),
         "group" => format!("{:016x}", CONTRACT_QUERY_GROUP),
         "log_id" => seed.log_id.to_string(),

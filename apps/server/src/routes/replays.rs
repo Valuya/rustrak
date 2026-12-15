@@ -1,0 +1,311 @@
+//! Session Replay (#121): a project's replays, their recordings, and the
+//! replays an issue happened in.
+
+use actix_web::http::header;
+use actix_web::{HttpRequest, HttpResponse, web};
+use bytes::Bytes;
+use uuid::Uuid;
+
+use crate::auth::ApiActor;
+use crate::db::DbPool;
+use crate::error::AppResult;
+use crate::models::rbac::{Action, Resource};
+use crate::pagination::OffsetPaginatedResponse;
+use crate::services::replay::{ReplayFilter, ReplayService, store};
+
+/// How many replays an issue lists.
+const ISSUE_REPLAYS: i64 = 50;
+
+/// Which replays a list is over.
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+#[cfg_attr(feature = "openapi", derive(utoipa::IntoParams))]
+pub struct ListReplaysQuery {
+    /// Page number (1-indexed, default: 1)
+    #[serde(default = "crate::pagination::default_page")]
+    #[cfg_attr(feature = "openapi", param(minimum = 1))]
+    pub page: i64,
+    /// Items per page (default: 20, max: 100)
+    #[serde(default = "crate::pagination::default_per_page")]
+    #[cfg_attr(feature = "openapi", param(minimum = 1, maximum = 100))]
+    pub per_page: i64,
+    /// Only the replays recorded in this environment.
+    pub environment: Option<String>,
+    /// Only the replays of this release.
+    pub release: Option<String>,
+    /// Only the replays started in this window (`24h`, `7d`, `14d`...); all
+    /// time if absent.
+    pub period: Option<String>,
+    /// Only the replays during which the SDK saw an error.
+    #[serde(default)]
+    pub with_errors: bool,
+}
+
+#[cfg_attr(feature = "openapi", utoipa::path(
+    get,
+    path = "/api/projects/{project_id}/replays",
+    operation_id = "replays.list",
+    tag = "Replays",
+    params(
+        ("project_id" = i32, Path, description = "Project ID"),
+        ListReplaysQuery,
+    ),
+    responses(
+        (status = 200, description = "A page of replays, the latest started first", body = inline(crate::pagination::OffsetPaginatedResponse<crate::models::replay::ReplaySummary>)),
+        (status = 400, description = "An invalid page size", body = crate::error::ErrorResponse),
+        (status = 401, description = "Unauthorized", body = crate::error::ErrorResponse),
+        (status = 403, description = "Forbidden", body = crate::error::ErrorResponse),
+        (status = 404, description = "Not found", body = crate::error::ErrorResponse),
+    ),
+    security(("bearer_auth" = [])),
+))]
+/// Lists a project's session replays, the latest started first.
+pub async fn list_replays(
+    pool: web::Data<DbPool>,
+    path: web::Path<i32>,
+    query: web::Query<ListReplaysQuery>,
+    actor: ApiActor,
+) -> AppResult<HttpResponse> {
+    let project_id = path.into_inner();
+    actor.require(Resource::Replays, Action::Read, Some(project_id))?;
+    let page = query.page.max(1);
+    let per_page = crate::pagination::per_page(query.per_page)?;
+    let given = |v: &Option<String>| v.clone().filter(|v| !v.is_empty());
+    let filter = ReplayFilter {
+        environment: given(&query.environment),
+        release: given(&query.release),
+        period_hours: crate::routes::period::parse_period_hours(query.period.as_deref()),
+        with_errors: query.with_errors,
+    };
+    let (items, total) =
+        ReplayService::list(pool.get_ref(), project_id, &filter, page, per_page).await?;
+    Ok(HttpResponse::Ok().json(OffsetPaginatedResponse::new(items, total, page, per_page)))
+}
+
+#[cfg_attr(feature = "openapi", utoipa::path(
+    get,
+    path = "/api/projects/{project_id}/replays/{replay_id}",
+    operation_id = "replays.get",
+    tag = "Replays",
+    params(
+        ("project_id" = i32, Path, description = "Project ID"),
+        ("replay_id" = uuid::Uuid, Path, description = "Replay ID"),
+    ),
+    responses(
+        (status = 200, description = "The replay, its segments and the errors stored from it", body = crate::models::replay::ReplayDetail),
+        (status = 401, description = "Unauthorized", body = crate::error::ErrorResponse),
+        (status = 403, description = "Forbidden", body = crate::error::ErrorResponse),
+        (status = 404, description = "Not found", body = crate::error::ErrorResponse),
+    ),
+    security(("bearer_auth" = [])),
+))]
+/// Returns a replay with the list of its segments and the error events
+/// stored from it.
+pub async fn get_replay(
+    pool: web::Data<DbPool>,
+    path: web::Path<(i32, Uuid)>,
+    actor: ApiActor,
+) -> AppResult<HttpResponse> {
+    let (project_id, replay_id) = path.into_inner();
+    actor.require(Resource::Replays, Action::Read, Some(project_id))?;
+    let replay = ReplayService::get(pool.get_ref(), project_id, replay_id).await?;
+    Ok(HttpResponse::Ok().json(replay))
+}
+
+/// rrweb's events, as the SDK recorded them: a JSON array.
+#[cfg(feature = "openapi")]
+#[derive(utoipa::ToSchema)]
+#[schema(value_type = Vec<Object>)]
+pub struct ReplayRecording(#[allow(dead_code)] Vec<serde_json::Value>);
+
+#[cfg_attr(feature = "openapi", utoipa::path(
+    get,
+    path = "/api/projects/{project_id}/replays/{replay_id}/segments/{segment_id}",
+    operation_id = "replays.getSegment",
+    tag = "Replays",
+    params(
+        ("project_id" = i32, Path, description = "Project ID"),
+        ("replay_id" = uuid::Uuid, Path, description = "Replay ID"),
+        ("segment_id" = i32, Path, description = "Segment number, from 0"),
+    ),
+    responses(
+        (status = 200, description = "The segment's rrweb events", body = ReplayRecording),
+        (status = 401, description = "Unauthorized", body = crate::error::ErrorResponse),
+        (status = 403, description = "Forbidden", body = crate::error::ErrorResponse),
+        (status = 404, description = "Not found", body = crate::error::ErrorResponse),
+    ),
+    security(("bearer_auth" = [])),
+))]
+/// Returns one segment of a replay: the rrweb events a player replays.
+pub async fn get_replay_segment(
+    req: HttpRequest,
+    pool: web::Data<DbPool>,
+    path: web::Path<(i32, Uuid, i32)>,
+    actor: ApiActor,
+) -> AppResult<HttpResponse> {
+    let (project_id, replay_id, segment_id) = path.into_inner();
+    actor.require(Resource::Replays, Action::Read, Some(project_id))?;
+    let stored = store::open(pool.get_ref(), project_id, replay_id, segment_id).await?;
+    let mut response = HttpResponse::Ok();
+    response
+        .content_type("application/json")
+        .insert_header((header::VARY, "Accept-Encoding"))
+        // A segment never changes once stored.
+        .insert_header((header::CACHE_CONTROL, "private, max-age=86400, immutable"));
+    // Stored as zstd: a browser that takes it gets the bytes as they are,
+    // and the server spends nothing on it.
+    if accepts_zstd(&req)
+        && let Some(frame) = store::zstd_frame(&stored)
+    {
+        return Ok(response
+            .insert_header((header::CONTENT_ENCODING, "zstd"))
+            .body(frame));
+    }
+    Ok(response.streaming(inflate(stored)))
+}
+
+fn accepts_zstd(req: &HttpRequest) -> bool {
+    req.headers()
+        .get_all(header::ACCEPT_ENCODING)
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(','))
+        .any(|coding| {
+            let mut parts = coding.split(';');
+            let name = parts.next().unwrap_or("").trim();
+            let refused = parts.any(|p| matches!(p.trim(), "q=0" | "q=0.0" | "q=0.00" | "q=0.000"));
+            name.eq_ignore_ascii_case("zstd") && !refused
+        })
+}
+
+/// The recording's JSON, inflated a chunk at a time on a blocking thread,
+/// so a large segment is never whole in memory.
+fn inflate(
+    stored: Bytes,
+) -> impl futures_util::Stream<Item = Result<Bytes, std::io::Error>> + 'static {
+    let (tx, rx) = tokio::sync::mpsc::channel::<Result<Bytes, std::io::Error>>(2);
+    tokio::task::spawn_blocking(move || {
+        use std::io::Read;
+        let mut reader = match store::decoder(&stored) {
+            Ok(reader) => reader,
+            Err(e) => {
+                let _ = tx.blocking_send(Err(std::io::Error::other(e.to_string())));
+                return;
+            }
+        };
+        loop {
+            let mut chunk = vec![0; 64 * 1024];
+            match reader.read(&mut chunk) {
+                Ok(0) => return,
+                Ok(n) => {
+                    chunk.truncate(n);
+                    if tx.blocking_send(Ok(Bytes::from(chunk))).is_err() {
+                        return;
+                    }
+                }
+                Err(e) => {
+                    let _ = tx.blocking_send(Err(e));
+                    return;
+                }
+            }
+        }
+    });
+    futures_util::stream::unfold(rx, |mut rx| async move {
+        rx.recv().await.map(|item| (item, rx))
+    })
+}
+
+#[cfg_attr(feature = "openapi", utoipa::path(
+    delete,
+    path = "/api/projects/{project_id}/replays/{replay_id}",
+    operation_id = "replays.delete",
+    tag = "Replays",
+    params(
+        ("project_id" = i32, Path, description = "Project ID"),
+        ("replay_id" = uuid::Uuid, Path, description = "Replay ID"),
+    ),
+    responses(
+        (status = 204, description = "The replay and its recordings are gone"),
+        (status = 401, description = "Unauthorized", body = crate::error::ErrorResponse),
+        (status = 403, description = "Forbidden", body = crate::error::ErrorResponse),
+        (status = 404, description = "Not found", body = crate::error::ErrorResponse),
+    ),
+    security(("bearer_auth" = [])),
+))]
+/// Deletes a replay with all of its recordings, for a request to erase a
+/// person's data.
+pub async fn delete_replay(
+    pool: web::Data<DbPool>,
+    path: web::Path<(i32, Uuid)>,
+    actor: ApiActor,
+) -> AppResult<HttpResponse> {
+    let (project_id, replay_id) = path.into_inner();
+    actor.require(Resource::Replays, Action::Delete, Some(project_id))?;
+    ReplayService::delete(pool.get_ref(), project_id, replay_id).await?;
+    Ok(HttpResponse::NoContent().finish())
+}
+
+#[cfg_attr(feature = "openapi", utoipa::path(
+    get,
+    path = "/api/projects/{project_id}/issues/{issue_id}/replays",
+    operation_id = "replays.listForIssue",
+    tag = "Replays",
+    params(
+        ("project_id" = i32, Path, description = "Project ID"),
+        ("issue_id" = uuid::Uuid, Path, description = "Issue ID"),
+    ),
+    responses(
+        (status = 200, description = "Up to 50 replays the issue's stored events happened in, the latest first", body = Vec<crate::models::replay::ReplaySummary>),
+        (status = 401, description = "Unauthorized", body = crate::error::ErrorResponse),
+        (status = 403, description = "Forbidden", body = crate::error::ErrorResponse),
+        (status = 404, description = "Not found", body = crate::error::ErrorResponse),
+    ),
+    security(("bearer_auth" = [])),
+))]
+/// Lists the replays an issue's events happened in, from their
+/// `contexts.replay`.
+pub async fn list_issue_replays(
+    pool: web::Data<DbPool>,
+    path: web::Path<(i32, Uuid)>,
+    actor: ApiActor,
+) -> AppResult<HttpResponse> {
+    let (project_id, issue_id) = path.into_inner();
+    actor.require(Resource::Replays, Action::Read, Some(project_id))?;
+    let replays =
+        ReplayService::for_issue(pool.get_ref(), project_id, issue_id, ISSUE_REPLAYS).await?;
+    Ok(HttpResponse::Ok().json(replays))
+}
+
+pub fn configure_project(cfg: &mut web::ServiceConfig) {
+    cfg.route("/replays", web::get().to(list_replays))
+        .route("/replays/{replay_id}", web::get().to(get_replay))
+        .route("/replays/{replay_id}", web::delete().to(delete_replay))
+        .route(
+            "/replays/{replay_id}/segments/{segment_id}",
+            web::get().to(get_replay_segment),
+        )
+        .route(
+            "/issues/{issue_id}/replays",
+            web::get().to(list_issue_replays),
+        );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::accepts_zstd;
+    use actix_web::test::TestRequest;
+
+    #[test]
+    fn zstd_is_served_only_to_who_takes_it() {
+        let with = |v: &str| {
+            accepts_zstd(
+                &TestRequest::default()
+                    .insert_header(("Accept-Encoding", v))
+                    .to_http_request(),
+            )
+        };
+        assert!(with("gzip, deflate, br, zstd"));
+        assert!(with("ZSTD;q=0.5"));
+        assert!(!with("gzip, br"));
+        assert!(!with("zstd;q=0"));
+        assert!(!accepts_zstd(&TestRequest::default().to_http_request()));
+    }
+}
