@@ -154,6 +154,7 @@
     "overviewDescription": "健全性、ボリューム、最新のイシューを一目で確認できます。",
     "issuesDescription": "フィンガープリントでグループ化されたエラーと例外。",
     "releasesDescription": "デプロイと各バージョンの健全性。",
+    "replaysDescription": "エラーの前にユーザーが行った操作のセッション録画。",
     "performanceDescription": "トランザクションのタイミングとスパンのウォーターフォール。",
     "webVitalsDescription": "実際のユーザーに対する各ページの読み込みと応答の速さ。",
     "agentsDescription": "AI エージェントのトレースとその中のスパン。",
@@ -919,6 +920,7 @@
       "overview": "概要",
       "issues": "イシュー",
       "releases": "リリース",
+      "replays": "リプレイ",
       "performance": "パフォーマンス",
       "webVitals": "Web Vitals",
       "agents": "エージェント",
@@ -1714,6 +1716,45 @@
     "search": "バージョンを検索…",
     "environment": "環境"
   },
+  "replays": {
+    "title": "リプレイ",
+    "listTitle": "リプレイ",
+    "detailTitle": "リプレイ",
+    "count": "{count, plural, other {# 件のリプレイ}}",
+    "empty": {
+      "title": "リプレイはまだありません",
+      "description": "ブラウザ SDK に replayIntegration を追加し、replaysSessionSampleRate または replaysOnErrorSampleRate を設定してください。録画がここに表示されます。"
+    },
+    "newer": "新しい順",
+    "older": "古い順",
+    "pageOf": "{page} / {pages} ページ",
+    "withErrors": "エラーあり",
+    "anonymous": "匿名",
+    "errors": "{count, plural, =0 {エラーなし} other {# 件のエラー}}",
+    "segments": "{count, plural, other {# セグメント}}",
+    "delete": "リプレイを削除",
+    "deleteConfirm": "このリプレイと録画を削除しますか？この操作は元に戻せません。",
+    "recordingFailed": "録画を読み込めませんでした。",
+    "noSnapshot": "この録画にはページの完全なスナップショットがないため、再生できません。",
+    "playerFailed": "プレーヤーを起動できませんでした。",
+    "facts": {
+      "type": "種類",
+      "environment": "環境",
+      "release": "リリース",
+      "browser": "ブラウザ",
+      "os": "OS",
+      "device": "デバイス"
+    },
+    "type": {
+      "session": "セッション",
+      "buffer": "エラー時"
+    },
+    "errorsTitle": "{count, plural, other {# 件のエラー}}",
+    "errorsNotStored": "{count, plural, other {SDK が報告した # 件のエラーはここに保存されていません。}}",
+    "noErrors": "このリプレイ中にエラーはありません。",
+    "pages": "訪問したページ",
+    "watchEventReplay": "このイベントのリプレイを見る"
+  },
   "transactions": {
     "measurements": {
       "lcp": "LCP",
@@ -2461,6 +2502,7 @@
         "showOlderFailed": "古いフィードバックを読み込めませんでした。"
       },
       "sectionAttachments": "添付ファイル",
+      "sectionReplay": "リプレイ",
       "attachmentDownload": "ダウンロード",
       "attachmentsFailed": "添付ファイルを読み込めませんでした",
       "userFeedbackFailed": "ユーザーフィードバックを読み込めませんでした"
@@ -2789,6 +2831,7 @@
         "issues": "エラーと例外をイシューにグループ化したものです。",
         "feedback": "ユーザーがフィードバックウィジェットから送信した内容です。",
         "releases": "セッションに基づくリリースヘルスです。",
+        "replays": "セッション録画の再生。",
         "performance": "トランザクションとスパンです。",
         "logs": "SDK からの構造化ログです。",
         "metrics": "SDK から送られるカウンター、ゲージ、分布。",
@@ -3541,6 +3584,7 @@
       "metrics": "メトリクス",
       "sessions": "リリースヘルス",
       "releases": "リリース",
+      "replays": "リプレイ",
       "source-maps": "ソースマップとデバッグファイル",
       "alert-rules": "アラートルール",
       "monitors": "Cron モニター",
@@ -3628,6 +3672,7 @@
       "metrics": "アプリケーションメトリクス：カウンター、ゲージ、分布。",
       "sessions": "リリースヘルス：クラッシュフリーセッションとユーザー。",
       "releases": "リリース、そのコミットとデプロイ。",
+      "replays": "セッション録画とそのセグメント。",
       "source-maps": "読みやすいスタックトレースを表示するために使用されるソースマップとデバッグファイル。",
       "alert-rules": "条件が満たされたときに Slack、Webhook、メールで通知を送信するルール。",
       "monitors": "Cron モニターとそのチェックイン。",

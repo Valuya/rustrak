@@ -154,6 +154,7 @@
     "overviewDescription": "Santé, volume et derniers problèmes en un coup d’œil.",
     "issuesDescription": "Erreurs et exceptions, regroupées par fingerprint.",
     "releasesDescription": "Déploiements et santé de chaque version.",
+    "replaysDescription": "Enregistrements de session de ce que l'utilisateur a fait avant une erreur.",
     "performanceDescription": "Durées des transactions et cascades de spans.",
     "webVitalsDescription": "La vitesse de chargement et de réponse de chaque page pour de vrais utilisateurs.",
     "agentsDescription": "Traces d’agents IA et spans qu’elles contiennent.",
@@ -919,6 +920,7 @@
       "overview": "Vue d’ensemble",
       "issues": "Problèmes",
       "releases": "Versions",
+      "replays": "Replays",
       "performance": "Performance",
       "webVitals": "Web Vitals",
       "agents": "Agents",
@@ -1714,6 +1716,45 @@
     "search": "Rechercher des versions…",
     "environment": "Environnement"
   },
+  "replays": {
+    "title": "Replays",
+    "listTitle": "Replays",
+    "detailTitle": "Replay",
+    "count": "{count, plural, =1 {# replay} other {# replays}}",
+    "empty": {
+      "title": "Aucun replay pour le moment",
+      "description": "Ajoutez replayIntegration au SDK navigateur et définissez replaysSessionSampleRate ou replaysOnErrorSampleRate. Les enregistrements apparaîtront ici."
+    },
+    "newer": "Plus récents",
+    "older": "Plus anciens",
+    "pageOf": "Page {page} sur {pages}",
+    "withErrors": "Avec erreurs",
+    "anonymous": "Anonyme",
+    "errors": "{count, plural, =0 {Aucune erreur} =1 {# erreur} other {# erreurs}}",
+    "segments": "{count, plural, =1 {# segment} other {# segments}}",
+    "delete": "Supprimer le replay",
+    "deleteConfirm": "Supprimer ce replay et son enregistrement ? Cette action est irréversible.",
+    "recordingFailed": "L'enregistrement n'a pas pu être chargé.",
+    "noSnapshot": "Cet enregistrement ne contient pas d'instantané complet de la page et ne peut pas être lu.",
+    "playerFailed": "Le lecteur n'a pas pu démarrer.",
+    "facts": {
+      "type": "Type",
+      "environment": "Environnement",
+      "release": "Version",
+      "browser": "Navigateur",
+      "os": "OS",
+      "device": "Appareil"
+    },
+    "type": {
+      "session": "Session",
+      "buffer": "Sur erreur"
+    },
+    "errorsTitle": "{count, plural, =1 {# erreur} other {# erreurs}}",
+    "errorsNotStored": "{count, plural, =1 {# erreur signalée par le SDK n'est pas stockée ici.} other {# erreurs signalées par le SDK ne sont pas stockées ici.}}",
+    "noErrors": "Aucune erreur pendant ce replay.",
+    "pages": "Pages visitées",
+    "watchEventReplay": "Voir le replay de cet événement"
+  },
   "transactions": {
     "measurements": {
       "lcp": "LCP",
@@ -2461,6 +2502,7 @@
         "showOlderFailed": "Impossible de charger les retours plus anciens."
       },
       "sectionAttachments": "Pièces jointes",
+      "sectionReplay": "Replay",
       "attachmentDownload": "Télécharger",
       "attachmentsFailed": "Impossible de charger les pièces jointes",
       "userFeedbackFailed": "Impossible de charger les retours des utilisateurs"
@@ -2789,6 +2831,7 @@
         "issues": "Erreurs et exceptions, regroupées en problèmes.",
         "feedback": "Ce que les utilisateurs envoient via le widget de feedback.",
         "releases": "Santé des versions, à partir des sessions.",
+        "replays": "Enregistrements de session, rejoués.",
         "performance": "Transactions et spans.",
         "logs": "Logs structurés du SDK.",
         "metrics": "Compteurs, jauges et distributions envoyés par le SDK.",
@@ -3541,6 +3584,7 @@
       "metrics": "Métriques",
       "sessions": "Santé des versions",
       "releases": "Versions",
+      "replays": "Replays",
       "source-maps": "Source maps et fichiers de débogage",
       "alert-rules": "Règles d'alerte",
       "monitors": "Moniteurs cron",
@@ -3628,6 +3672,7 @@
       "metrics": "Métriques applicatives : compteurs, jauges et distributions.",
       "sessions": "Santé des releases : sessions et utilisateurs sans crash.",
       "releases": "Releases, leurs commits et déploiements.",
+      "replays": "Enregistrements de session et leurs segments.",
       "source-maps": "Source maps et fichiers de débogage pour des stack traces lisibles.",
       "alert-rules": "Règles qui envoient des notifications par Slack, webhook ou e-mail lorsque leurs conditions sont remplies.",
       "monitors": "Moniteurs cron et leurs check-ins.",
