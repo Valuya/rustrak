@@ -73,15 +73,6 @@ export function EventSections({
     issueQueries.userReports(projectId, issueId),
   );
   const userReports = userReportsRead.data;
-  // The replay this event happened in, and the others of its issue.
-  const replayId = eventReplayId(eventData);
-  const readsReplays = usePermissionsLater().can('replays', 'read', projectId);
-  const issueReplays = useQuery({
-    ...replayQueries.forIssue(projectId, issueId),
-    enabled: readsReplays,
-  }).data;
-  const showReplays =
-    readsReplays && (replayId !== null || (issueReplays?.length ?? 0) > 0);
 
   return (
     <div className="overflow-hidden rounded-xl border border-border-subtle bg-surface max-md:-mx-page-gutter max-md:rounded-none max-md:border-x-0">
@@ -122,15 +113,11 @@ export function EventSections({
         />
       </Section>
 
-      {showReplays && (
-        <Section id="replay" title={t('event.sectionReplay')}>
-          <IssueReplays
-            projectId={projectId}
-            replayId={replayId}
-            replays={issueReplays ?? []}
-          />
-        </Section>
-      )}
+      <ReplaySection
+        projectId={projectId}
+        issueId={issueId}
+        eventData={eventData}
+      />
 
       {has.stackTrace && (
         <StackTraceSection
@@ -287,6 +274,39 @@ function FailedRead({
         title={title}
         notFoundOnMissing={false}
         onRetry={() => void read.refetch()}
+      />
+    </Section>
+  );
+}
+
+/**
+ * The replay this event happened in, and the other replays of its issue:
+ * shown to whoever may read replays, when there is one to show.
+ */
+function ReplaySection({
+  projectId,
+  issueId,
+  eventData,
+}: {
+  projectId: number;
+  issueId: string;
+  eventData: Record<string, unknown>;
+}) {
+  const t = useTranslations('projectPages');
+  const replayId = eventReplayId(eventData);
+  const readsReplays = usePermissionsLater().can('replays', 'read', projectId);
+  const issueReplays = useQuery({
+    ...replayQueries.forIssue(projectId, issueId),
+    enabled: readsReplays,
+  }).data;
+  if (!readsReplays) return null;
+  if (replayId === null && (issueReplays?.length ?? 0) === 0) return null;
+  return (
+    <Section id="replay" title={t('event.sectionReplay')}>
+      <IssueReplays
+        projectId={projectId}
+        replayId={replayId}
+        replays={issueReplays ?? []}
       />
     </Section>
   );
