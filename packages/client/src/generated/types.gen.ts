@@ -602,6 +602,10 @@ export type CleanupCounts = {
      */
     plugin_rows: number;
     /**
+     * Session replays deleted, with their recordings.
+     */
+    replays: number;
+    /**
      * Unused source maps deleted; only a retention cleanup removes them.
      */
     source_maps: number;
@@ -655,6 +659,11 @@ export type CleanupRequest = {
      * flags as `include_uptime` does.
      */
     include_metrics?: boolean | null;
+    /**
+     * Whether to purge session replays with their recordings. Left out, it
+     * follows the other flags as `include_uptime` does.
+     */
+    include_replays?: boolean | null;
     /**
      * Whether to purge transactions (and their cascaded spans). Defaults to `true`.
      */
@@ -2648,6 +2657,10 @@ export type ProjectAge = {
     metrics: KindAge;
     project_id: number;
     /**
+     * Session replays, by when they ended.
+     */
+    replays: KindAge;
+    /**
      * Transactions; their spans are as old.
      */
     transactions: KindAge;
@@ -2829,6 +2842,10 @@ export type ProjectRetention = {
      */
     metrics_days: number | null;
     project_id: number;
+    /**
+     * Left out by clients from before replay retention: kept forever.
+     */
+    replays_days: number | null;
     transactions_days: number | null;
     /**
      * Left out by clients from before uptime monitors: kept forever.
@@ -2869,7 +2886,7 @@ export type ProjectStatsSummary = {
  *
  * Counts are exact. `estimated_bytes` estimates the JSON payload length this
  * project holds across events, transactions, spans, logs, metrics, uptime
- * checks and cron check-ins: a sample of its newest rows per table (spans, which have no
+ * checks, cron check-ins and replays (exact: each replay holds its size): a sample of its newest rows per table (spans, which have no
  * ingest time, are sampled in no particular order), scaled by the row count.
  * It is exact for a project with no more rows than the sample.
  */
@@ -2880,7 +2897,7 @@ export type ProjectStorage = {
      */
     crons_bytes: number;
     /**
-     * `events_bytes + transactions_bytes + logs_bytes + metrics_bytes + uptime_bytes + crons_bytes`.
+     * `events_bytes + transactions_bytes + logs_bytes + metrics_bytes + uptime_bytes + crons_bytes + replays_bytes`.
      */
     estimated_bytes: number;
     /**
@@ -2894,6 +2911,11 @@ export type ProjectStorage = {
     metrics_count: number;
     project_id: number;
     project_name: string;
+    /**
+     * Session replays' stored recordings, exact.
+     */
+    replays_bytes: number;
+    replays_count: number;
     source_maps_count: number;
     spans_count: number;
     /**
@@ -3339,6 +3361,10 @@ export type RetentionWindows = {
     events_days: number | null;
     logs_days: number | null;
     metrics_days: number | null;
+    /**
+     * Session replays with their recordings, by when they ended.
+     */
+    replays_days: number | null;
     /**
      * Transactions with their spans.
      */
@@ -3985,6 +4011,10 @@ export type StorageSummary = {
     events_count: number;
     logs_count: number;
     metrics_count: number;
+    /**
+     * Missing from clients from before replays.
+     */
+    replays_count?: number;
     /**
      * Exact source-map weight + file count.
      */
@@ -14780,7 +14810,7 @@ export type StorageGetProjectsResponses = {
          */
         crons_bytes: number;
         /**
-         * `events_bytes + transactions_bytes + logs_bytes + metrics_bytes + uptime_bytes + crons_bytes`.
+         * `events_bytes + transactions_bytes + logs_bytes + metrics_bytes + uptime_bytes + crons_bytes + replays_bytes`.
          */
         estimated_bytes: number;
         /**
@@ -14794,6 +14824,11 @@ export type StorageGetProjectsResponses = {
         metrics_count: number;
         project_id: number;
         project_name: string;
+        /**
+         * Session replays' stored recordings, exact.
+         */
+        replays_bytes: number;
+        replays_count: number;
         source_maps_count: number;
         spans_count: number;
         /**

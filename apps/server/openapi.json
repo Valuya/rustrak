@@ -20115,7 +20115,7 @@
                   "type": "array",
                   "items": {
                     "type": "object",
-                    "description": "Per-project storage breakdown, one row per project (including empty ones).\n\nCounts are exact. `estimated_bytes` estimates the JSON payload length this\nproject holds across events, transactions, spans, logs, metrics, uptime\nchecks and cron check-ins: a sample of its newest rows per table (spans, which have no\ningest time, are sampled in no particular order), scaled by the row count.\nIt is exact for a project with no more rows than the sample.",
+                    "description": "Per-project storage breakdown, one row per project (including empty ones).\n\nCounts are exact. `estimated_bytes` estimates the JSON payload length this\nproject holds across events, transactions, spans, logs, metrics, uptime\nchecks, cron check-ins and replays (exact: each replay holds its size): a sample of its newest rows per table (spans, which have no\ningest time, are sampled in no particular order), scaled by the row count.\nIt is exact for a project with no more rows than the sample.",
                     "required": [
                       "project_id",
                       "project_name",
@@ -20126,6 +20126,7 @@
                       "metrics_count",
                       "uptime_checks_count",
                       "cron_checkins_count",
+                      "replays_count",
                       "source_maps_count",
                       "estimated_bytes",
                       "events_bytes",
@@ -20133,7 +20134,8 @@
                       "logs_bytes",
                       "metrics_bytes",
                       "uptime_bytes",
-                      "crons_bytes"
+                      "crons_bytes",
+                      "replays_bytes"
                     ],
                     "properties": {
                       "cron_checkins_count": {
@@ -20148,7 +20150,7 @@
                       "estimated_bytes": {
                         "type": "integer",
                         "format": "int64",
-                        "description": "`events_bytes + transactions_bytes + logs_bytes + metrics_bytes + uptime_bytes + crons_bytes`."
+                        "description": "`events_bytes + transactions_bytes + logs_bytes + metrics_bytes + uptime_bytes + crons_bytes + replays_bytes`."
                       },
                       "events_bytes": {
                         "type": "integer",
@@ -20181,6 +20183,15 @@
                       },
                       "project_name": {
                         "type": "string"
+                      },
+                      "replays_bytes": {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "Session replays' stored recordings, exact."
+                      },
+                      "replays_count": {
+                        "type": "integer",
+                        "format": "int64"
                       },
                       "source_maps_count": {
                         "type": "integer",
@@ -24413,7 +24424,8 @@
           "uptime_checks",
           "cron_checkins",
           "debug_files",
-          "debug_files_bytes"
+          "debug_files_bytes",
+          "replays"
         ],
         "properties": {
           "cron_checkins": {
@@ -24451,6 +24463,11 @@
             "type": "integer",
             "format": "int64",
             "description": "Plugins' history rows deleted; only a retention cleanup removes them."
+          },
+          "replays": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Session replays deleted, with their recordings."
           },
           "source_maps": {
             "type": "integer",
@@ -24519,6 +24536,13 @@
               "null"
             ],
             "description": "Whether to purge application metrics. Left out, it follows the other\nflags as `include_uptime` does."
+          },
+          "include_replays": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether to purge session replays with their recordings. Left out, it\nfollows the other flags as `include_uptime` does."
           },
           "include_transactions": {
             "type": "boolean",
@@ -28855,7 +28879,8 @@
           "logs",
           "metrics",
           "uptime",
-          "crons"
+          "crons",
+          "replays"
         ],
         "properties": {
           "crons": {
@@ -28874,6 +28899,10 @@
           "project_id": {
             "type": "integer",
             "format": "int32"
+          },
+          "replays": {
+            "$ref": "#/components/schemas/KindAge",
+            "description": "Session replays, by when they ended."
           },
           "transactions": {
             "$ref": "#/components/schemas/KindAge",
@@ -29215,7 +29244,8 @@
           "metrics_days",
           "uptime_days",
           "crons_days",
-          "debug_files_days"
+          "debug_files_days",
+          "replays_days"
         ],
         "properties": {
           "crons_days": {
@@ -29259,6 +29289,14 @@
           "project_id": {
             "type": "integer",
             "format": "int32"
+          },
+          "replays_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Left out by clients from before replay retention: kept forever."
           },
           "transactions_days": {
             "type": [
@@ -29321,7 +29359,7 @@
       },
       "ProjectStorage": {
         "type": "object",
-        "description": "Per-project storage breakdown, one row per project (including empty ones).\n\nCounts are exact. `estimated_bytes` estimates the JSON payload length this\nproject holds across events, transactions, spans, logs, metrics, uptime\nchecks and cron check-ins: a sample of its newest rows per table (spans, which have no\ningest time, are sampled in no particular order), scaled by the row count.\nIt is exact for a project with no more rows than the sample.",
+        "description": "Per-project storage breakdown, one row per project (including empty ones).\n\nCounts are exact. `estimated_bytes` estimates the JSON payload length this\nproject holds across events, transactions, spans, logs, metrics, uptime\nchecks, cron check-ins and replays (exact: each replay holds its size): a sample of its newest rows per table (spans, which have no\ningest time, are sampled in no particular order), scaled by the row count.\nIt is exact for a project with no more rows than the sample.",
         "required": [
           "project_id",
           "project_name",
@@ -29332,6 +29370,7 @@
           "metrics_count",
           "uptime_checks_count",
           "cron_checkins_count",
+          "replays_count",
           "source_maps_count",
           "estimated_bytes",
           "events_bytes",
@@ -29339,7 +29378,8 @@
           "logs_bytes",
           "metrics_bytes",
           "uptime_bytes",
-          "crons_bytes"
+          "crons_bytes",
+          "replays_bytes"
         ],
         "properties": {
           "cron_checkins_count": {
@@ -29354,7 +29394,7 @@
           "estimated_bytes": {
             "type": "integer",
             "format": "int64",
-            "description": "`events_bytes + transactions_bytes + logs_bytes + metrics_bytes + uptime_bytes + crons_bytes`."
+            "description": "`events_bytes + transactions_bytes + logs_bytes + metrics_bytes + uptime_bytes + crons_bytes + replays_bytes`."
           },
           "events_bytes": {
             "type": "integer",
@@ -29387,6 +29427,15 @@
           },
           "project_name": {
             "type": "string"
+          },
+          "replays_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Session replays' stored recordings, exact."
+          },
+          "replays_count": {
+            "type": "integer",
+            "format": "int64"
           },
           "source_maps_count": {
             "type": "integer",
@@ -30470,6 +30519,7 @@
               "events_days": null,
               "logs_days": null,
               "metrics_days": null,
+              "replays_days": null,
               "transactions_days": null,
               "uptime_days": null
             }
@@ -30526,7 +30576,8 @@
           "metrics_days",
           "uptime_days",
           "crons_days",
-          "debug_files_days"
+          "debug_files_days",
+          "replays_days"
         ],
         "properties": {
           "crons_days": {
@@ -30569,6 +30620,15 @@
               "null"
             ],
             "format": "int64",
+            "default": null
+          },
+          "replays_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Session replays with their recordings, by when they ended.",
             "default": null
           },
           "transactions_days": {
@@ -32124,6 +32184,11 @@
           "metrics_count": {
             "type": "integer",
             "format": "int64"
+          },
+          "replays_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Missing from clients from before replays."
           },
           "source_maps": {
             "$ref": "#/components/schemas/SourceMapStorage",

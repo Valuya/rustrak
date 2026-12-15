@@ -351,6 +351,7 @@ export const zCleanupCounts = z.object({
     logs: z.int(),
     metrics: z.int(),
     plugin_rows: z.int(),
+    replays: z.int(),
     source_maps: z.int(),
     spans: z.int(),
     transactions: z.int(),
@@ -381,6 +382,7 @@ export const zCleanupRequest = z.object({
     include_events: z.optional(z.boolean()),
     include_logs: z.optional(z.boolean()),
     include_metrics: z.nullish(z.boolean()),
+    include_replays: z.nullish(z.boolean()),
     include_transactions: z.optional(z.boolean()),
     include_uptime: z.nullish(z.boolean()),
     older_than_days: z.int().check(z.gte(1)),
@@ -1514,6 +1516,7 @@ export const zProjectAge = z.object({
     logs: zKindAge,
     metrics: zKindAge,
     project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    replays: zKindAge,
     transactions: zKindAge,
     uptime: zKindAge
 });
@@ -1642,6 +1645,7 @@ export const zProjectRetention = z.object({
     logs_days: z.nullable(z.int()),
     metrics_days: z.nullable(z.int()),
     project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    replays_days: z.nullable(z.int()),
     transactions_days: z.nullable(z.int()),
     uptime_days: z.nullable(z.int())
 });
@@ -1671,7 +1675,7 @@ export const zProjectStatsSummary = z.object({
  *
  * Counts are exact. `estimated_bytes` estimates the JSON payload length this
  * project holds across events, transactions, spans, logs, metrics, uptime
- * checks and cron check-ins: a sample of its newest rows per table (spans, which have no
+ * checks, cron check-ins and replays (exact: each replay holds its size): a sample of its newest rows per table (spans, which have no
  * ingest time, are sampled in no particular order), scaled by the row count.
  * It is exact for a project with no more rows than the sample.
  */
@@ -1687,6 +1691,8 @@ export const zProjectStorage = z.object({
     metrics_count: z.int(),
     project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
     project_name: z.string(),
+    replays_bytes: z.int(),
+    replays_count: z.int(),
     source_maps_count: z.int(),
     spans_count: z.int(),
     transactions_bytes: z.int(),
@@ -2130,6 +2136,7 @@ export const zRetentionWindows = z.object({
     events_days: z._default(z.nullable(z.int()), null),
     logs_days: z._default(z.nullable(z.int()), null),
     metrics_days: z._default(z.nullable(z.int()), null),
+    replays_days: z._default(z.nullable(z.int()), null),
     transactions_days: z._default(z.nullable(z.int()), null),
     uptime_days: z._default(z.nullable(z.int()), null)
 });
@@ -2147,6 +2154,7 @@ export const zRetentionSettings = z.object({
         events_days: null,
         logs_days: null,
         metrics_days: null,
+        replays_days: null,
         transactions_days: null,
         uptime_days: null
     }),
@@ -2772,6 +2780,7 @@ export const zStorageSummary = z.object({
     events_count: z.int(),
     logs_count: z.int(),
     metrics_count: z.int(),
+    replays_count: z.optional(z.int()),
     source_maps: zSourceMapStorage,
     spans_count: z.int(),
     total_db_size_bytes: z.int(),
@@ -6559,6 +6568,8 @@ export const zStorageGetProjectsResponse = z.array(z.object({
     metrics_count: z.int(),
     project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
     project_name: z.string(),
+    replays_bytes: z.int(),
+    replays_count: z.int(),
     source_maps_count: z.int(),
     spans_count: z.int(),
     transactions_bytes: z.int(),
