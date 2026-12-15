@@ -473,6 +473,16 @@ Every method, grouped as it hangs off the client (`client.issues.list(...)`).
 | `releases.previousWithCommits({ path })` | `GET /api/0/organizations/{org_slug}/releases/{version}/previous-with-commits/` | The release before this one that has commits, or `{}`: where `sentry-cli releases set-commits` starts reading git. |
 | `releases.updateInOrganization({ path, body })` | `PUT /api/0/organizations/{org_slug}/releases/{version}/` | Updates a release in every project that has it: `ref`, `url` and `dateReleased`, which is what `sentry-cli releases finalize` sends. |
 
+### Replays
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `replays.delete({ path })` | `DELETE /api/projects/{project_id}/replays/{replay_id}` | Deletes a replay with all of its recordings, for a request to erase a person's data. |
+| `replays.get({ path })` | `GET /api/projects/{project_id}/replays/{replay_id}` | Returns a replay with the list of its segments and the error events stored from it. |
+| `replays.getSegment({ path })` | `GET /api/projects/{project_id}/replays/{replay_id}/segments/{segment_id}` | Returns one segment of a replay: the rrweb events a player replays. |
+| `replays.list({ path, query? })` | `GET /api/projects/{project_id}/replays` | Lists a project's session replays, the latest started first. |
+| `replays.listForIssue({ path })` | `GET /api/projects/{project_id}/issues/{issue_id}/replays` | Lists the replays an issue's events happened in, from their `contexts.replay`. |
+
 ### Saved Views
 
 | Method | Endpoint | Description |

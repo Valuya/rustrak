@@ -200,7 +200,11 @@ impl EnvelopeParser {
         let headers: ItemHeaders = serde_json::from_slice(&header_line)
             .map_err(|e| AppError::Validation(format!("Invalid item headers JSON: {}", e)))?;
 
-        let is_attachment = headers.item_type == "attachment";
+        // Attachments and replay recordings are raw bytes, not JSON.
+        let is_binary = matches!(
+            headers.item_type.as_str(),
+            "attachment" | "replay_recording" | "replay_video"
+        );
         let limit = SizeLimit::of(&headers);
         let max_size = limit.total;
 
@@ -229,8 +233,7 @@ impl EnvelopeParser {
                 headers.item_type, limit.per_item
             )));
         }
-        // Every item type is JSON except attachments, which are raw bytes.
-        let payload = match is_attachment {
+        let payload = match is_binary {
             true => payload,
             false => match strip_nul_escapes(&payload) {
                 std::borrow::Cow::Borrowed(_) => payload,
@@ -535,6 +538,9 @@ mod tests {
                 | EnvelopeItemKind::UserReport(p)
                 | EnvelopeItemKind::Span(p)
                 | EnvelopeItemKind::SpanV2Batch(p)
+                | EnvelopeItemKind::ReplayEvent(p)
+                | EnvelopeItemKind::ReplayRecording(p)
+                | EnvelopeItemKind::ReplayVideo(p)
                 | EnvelopeItemKind::Other(_, p) => p.len(),
                 EnvelopeItemKind::Attachment(a) => a.payload.len(),
                 EnvelopeItemKind::Session(_) | EnvelopeItemKind::Sessions(_) => return None,

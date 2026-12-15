@@ -1,0 +1,456 @@
+//! Session Replay (#121): ingest of `replay_event` + `replay_recording`, the
+//! replays API, the link from errors, and retention.
+
+use std::io::Write;
+
+use actix_web::dev::{Service, ServiceResponse};
+use actix_web::test;
+use flate2::{Compression, write::ZlibEncoder};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use crate::common::{TestDb, create_ingest_project, create_test_token};
+
+const CLIENT: &str = "203.0.113.7";
+
+struct Project {
+    id: i32,
+    key: String,
+    token: String,
+}
+
+async fn project(db: &TestDb, name: &str) -> Project {
+    let (id, key) = create_ingest_project(&db.pool, name).await;
+    Project {
+        id,
+        key,
+        token: create_test_token(&db.pool).await,
+    }
+}
+
+/// rrweb events for one segment: a meta event, then a full snapshot on
+/// segment 0 or a mouse move after it.
+fn rrweb(segment: u16, at_ms: i64) -> Vec<u8> {
+    let events = if segment == 0 {
+        json!([
+            {"type": 4, "data": {"href": "https://app.test/cart", "width": 1280, "height": 720}, "timestamp": at_ms},
+            {"type": 2, "data": {"node": {"type": 0, "id": 1, "childNodes": []}, "initialOffset": {"left": 0, "top": 0}}, "timestamp": at_ms + 1},
+        ])
+    } else {
+        json!([{"type": 3, "data": {"source": 1, "positions": [{"x": 10, "y": 20, "id": 1, "timeOffset": 0}]}, "timestamp": at_ms}])
+    };
+    serde_json::to_vec(&events).unwrap()
+}
+
+fn zlib(data: &[u8]) -> Vec<u8> {
+    let mut z = ZlibEncoder::new(Vec::new(), Compression::default());
+    z.write_all(data).unwrap();
+    z.finish().unwrap()
+}
+
+struct Segment {
+    replay_id: Uuid,
+    segment_id: u16,
+    /// The recording header's own segment id, when it should differ.
+    header_segment_id: Option<u16>,
+    start: f64,
+    at: f64,
+    error_ids: Vec<String>,
+    replay_type: &'static str,
+}
+
+impl Segment {
+    fn new(replay_id: Uuid, segment_id: u16, start: f64) -> Self {
+        Self {
+            replay_id,
+            segment_id,
+            header_segment_id: None,
+            start,
+            at: start + 5.0 * f64::from(segment_id + 1),
+            error_ids: vec![],
+            replay_type: "session",
+        }
+    }
+
+    /// The envelope the browser SDK sends: both items, the recording zlib.
+    fn envelope(&self) -> Vec<u8> {
+        let id = self.replay_id.simple().to_string();
+        let event = json!({
+            "type": "replay_event",
+            "replay_id": id,
+            "event_id": id,
+            "replay_type": self.replay_type,
+            "segment_id": self.segment_id,
+            "replay_start_timestamp": self.start,
+            "timestamp": self.at,
+            "urls": ["https://app.test/cart"],
+            "error_ids": self.error_ids,
+            "trace_ids": ["905aef2282af5fe2ab2c93aa7a340521"],
+            "platform": "javascript",
+            "environment": "production",
+            "release": "shop@1.2.3",
+            "user": {"id": "42", "ip_address": "{{auto}}"},
+            "contexts": {"browser": {"name": "Firefox", "version": "133.0"}, "os": {"name": "Linux"}},
+            "sdk": {"name": "sentry.javascript.react", "version": "10.30.0"},
+        })
+        .to_string();
+        let mut recording = format!(
+            "{{\"segment_id\":{}}}\n",
+            self.header_segment_id.unwrap_or(self.segment_id)
+        )
+        .into_bytes();
+        recording.extend(zlib(&rrweb(self.segment_id, (self.at * 1000.0) as i64)));
+        let mut out = format!(
+            "{{\"event_id\":\"{id}\",\"sent_at\":\"{}\"}}\n",
+            chrono::Utc::now().to_rfc3339()
+        )
+        .into_bytes();
+        out.extend(format!("{{\"type\":\"replay_event\",\"length\":{}}}\n", event.len()).bytes());
+        out.extend(event.bytes());
+        out.push(b'\n');
+        out.extend(
+            format!(
+                "{{\"type\":\"replay_recording\",\"length\":{}}}\n",
+                recording.len()
+            )
+            .bytes(),
+        );
+        out.extend(recording);
+        out.push(b'\n');
+        out
+    }
+}
+
+async fn send<S>(app: &S, project: &Project, envelope: Vec<u8>)
+where
+    S: Service<actix_http::Request, Response = ServiceResponse, Error = actix_web::Error>,
+{
+    let req = test::TestRequest::post()
+        .uri(&format!(
+            "/api/{}/envelope/?sentry_key={}&sentry_version=7",
+            project.id, project.key
+        ))
+        .insert_header(("X-Forwarded-For", CLIENT))
+        .set_payload(envelope)
+        .to_request();
+    let resp = test::call_service(app, req).await;
+    assert_eq!(resp.status(), 200);
+}
+
+async fn get<S>(app: &S, project: &Project, path: &str) -> (u16, Value)
+where
+    S: Service<actix_http::Request, Response = ServiceResponse, Error = actix_web::Error>,
+{
+    let req = test::TestRequest::get()
+        .uri(&format!("/api/projects/{}{path}", project.id))
+        .insert_header(("Authorization", format!("Bearer {}", project.token)))
+        .to_request();
+    let resp = test::call_service(app, req).await;
+    let status = resp.status().as_u16();
+    let body = test::read_body(resp).await;
+    (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
+}
+
+async fn count(db: &TestDb, table: &str) -> i64 {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
+        .fetch_one(&db.pool)
+        .await
+        .unwrap()
+}
+
+const START: f64 = 1_765_000_000.0;
+
+#[actix_web::test]
+async fn a_segment_is_stored_and_served_back_as_sent() {
+    let db = TestDb::new().await;
+    let project = project(&db, "Shop").await;
+    let app = crate::common::app(&db.pool).await;
+    let replay_id = Uuid::new_v4();
+    send(&app, &project, Segment::new(replay_id, 0, START).envelope()).await;
+
+    let (status, list) = get(&app, &project, "/replays").await;
+    assert_eq!(status, 200, "{list}");
+    assert_eq!(list["total_count"], 1);
+    let replay = &list["items"][0];
+    assert_eq!(replay["id"], replay_id.to_string());
+    assert_eq!(replay["replay_type"], "session");
+    assert_eq!(replay["segment_count"], 1);
+    assert_eq!(replay["environment"], "production");
+    assert_eq!(replay["release"], "shop@1.2.3");
+    assert_eq!(replay["browser_name"], "Firefox");
+    assert_eq!(replay["user"]["id"], "42");
+    assert_eq!(
+        replay["user"]["ip_address"], CLIENT,
+        "{{{{auto}}}} is the client"
+    );
+    assert_eq!(replay["urls"], json!(["https://app.test/cart"]));
+    assert_eq!(replay["duration_seconds"], 5);
+
+    let (status, detail) = get(&app, &project, &format!("/replays/{replay_id}")).await;
+    assert_eq!(status, 200, "{detail}");
+    assert_eq!(detail["segments"][0]["segment_id"], 0);
+    let sent = rrweb(0, ((START + 5.0) * 1000.0) as i64);
+    assert_eq!(detail["segments"][0]["raw_size"], sent.len());
+
+    let (status, events) = get(&app, &project, &format!("/replays/{replay_id}/segments/0")).await;
+    assert_eq!(status, 200);
+    assert_eq!(events, serde_json::from_slice::<Value>(&sent).unwrap());
+}
+
+#[actix_web::test]
+async fn a_browser_that_takes_zstd_gets_the_stored_frame() {
+    let db = TestDb::new().await;
+    let project = project(&db, "Shop").await;
+    let app = crate::common::app(&db.pool).await;
+    let replay_id = Uuid::new_v4();
+    send(&app, &project, Segment::new(replay_id, 0, START).envelope()).await;
+
+    let req = test::TestRequest::get()
+        .uri(&format!(
+            "/api/projects/{}/replays/{replay_id}/segments/0",
+            project.id
+        ))
+        .insert_header(("Authorization", format!("Bearer {}", project.token)))
+        .insert_header(("Accept-Encoding", "gzip, deflate, br, zstd"))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), 200);
+    assert_eq!(resp.headers().get("content-encoding").unwrap(), "zstd");
+    let body = test::read_body(resp).await;
+    let json: Value = serde_json::from_slice(&zstd::decode_all(&body[..]).unwrap()).unwrap();
+    assert_eq!(json[0]["type"], 4);
+}
+
+#[actix_web::test]
+async fn segments_merge_in_any_order_and_a_resend_changes_nothing() {
+    let db = TestDb::new().await;
+    let project = project(&db, "Shop").await;
+    let app = crate::common::app(&db.pool).await;
+    let replay_id = Uuid::new_v4();
+    let error = Uuid::new_v4().simple().to_string();
+
+    let mut second = Segment::new(replay_id, 1, START);
+    second.error_ids = vec![error.clone()];
+    send(&app, &project, second.envelope()).await;
+    send(&app, &project, Segment::new(replay_id, 0, START).envelope()).await;
+    send(&app, &project, second.envelope()).await;
+
+    let (_, detail) = get(&app, &project, &format!("/replays/{replay_id}")).await;
+    assert_eq!(detail["segment_count"], 2, "{detail}");
+    assert_eq!(detail["segments"].as_array().unwrap().len(), 2);
+    assert_eq!(detail["error_ids"], json!([error]));
+    assert_eq!(detail["duration_seconds"], 10);
+    assert_eq!(count(&db, "replay_segments").await, 2);
+
+    let (_, list) = get(&app, &project, "/replays?with_errors=true").await;
+    assert_eq!(list["total_count"], 1);
+    let (_, list) = get(&app, &project, "/replays?environment=staging").await;
+    assert_eq!(list["total_count"], 0);
+}
+
+#[actix_web::test]
+async fn a_malformed_pair_is_dropped_and_its_siblings_kept() {
+    let db = TestDb::new().await;
+    let project = project(&db, "Shop").await;
+    let app = crate::common::app(&db.pool).await;
+
+    // The recording's header says another segment than its event.
+    let mut segment = Segment::new(Uuid::new_v4(), 0, START);
+    segment.header_segment_id = Some(1);
+    send(&app, &project, segment.envelope()).await;
+    // An unknown replay type.
+    let mut segment = Segment::new(Uuid::new_v4(), 0, START);
+    segment.replay_type = "video";
+    send(&app, &project, segment.envelope()).await;
+
+    assert_eq!(count(&db, "replays").await, 0);
+    assert_eq!(count(&db, "replay_segments").await, 0);
+}
+
+#[actix_web::test]
+async fn a_replay_id_stays_with_the_project_that_sent_it_first() {
+    let db = TestDb::new().await;
+    let first = project(&db, "First").await;
+    let second = project(&db, "Second").await;
+    let app = crate::common::app(&db.pool).await;
+    let replay_id = Uuid::new_v4();
+    send(&app, &first, Segment::new(replay_id, 0, START).envelope()).await;
+    send(&app, &second, Segment::new(replay_id, 1, START).envelope()).await;
+
+    let (_, detail) = get(&app, &first, &format!("/replays/{replay_id}")).await;
+    assert_eq!(detail["segment_count"], 1);
+    let (status, _) = get(&app, &second, &format!("/replays/{replay_id}")).await;
+    assert_eq!(status, 404);
+    let (status, _) = get(&app, &second, &format!("/replays/{replay_id}/segments/0")).await;
+    assert_eq!(status, 404);
+}
+
+#[actix_web::test]
+async fn a_project_that_turned_replays_off_stores_none() {
+    let db = TestDb::new().await;
+    let project = project(&db, "Shop").await;
+    let app = crate::common::app(&db.pool).await;
+    let req = test::TestRequest::patch()
+        .uri(&format!("/api/projects/{}", project.id))
+        .insert_header(("Authorization", format!("Bearer {}", project.token)))
+        .set_json(json!({"disabled_products": ["replays"]}))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), 200);
+
+    send(
+        &app,
+        &project,
+        Segment::new(Uuid::new_v4(), 0, START).envelope(),
+    )
+    .await;
+    assert_eq!(count(&db, "replays").await, 0);
+}
+
+#[actix_web::test]
+async fn a_project_that_stores_no_address_keeps_none_for_its_replays() {
+    let db = TestDb::new().await;
+    let project = project(&db, "Private").await;
+    let app = crate::common::app(&db.pool).await;
+    let req = test::TestRequest::patch()
+        .uri(&format!("/api/projects/{}", project.id))
+        .insert_header(("Authorization", format!("Bearer {}", project.token)))
+        .set_json(json!({"scrub_ip_addresses": true}))
+        .to_request();
+    assert_eq!(test::call_service(&app, req).await.status(), 200);
+
+    let replay_id = Uuid::new_v4();
+    send(&app, &project, Segment::new(replay_id, 0, START).envelope()).await;
+    let (_, detail) = get(&app, &project, &format!("/replays/{replay_id}")).await;
+    assert_eq!(detail["user"]["ip_address"], Value::Null, "{detail}");
+    assert_eq!(detail["user"]["id"], "42");
+}
+
+#[actix_web::test]
+async fn an_error_in_a_replay_links_its_issue_and_the_replay() {
+    let db = TestDb::new().await;
+    let project = project(&db, "Shop").await;
+    let app = crate::common::app(&db.pool).await;
+    let replay_id = Uuid::new_v4();
+    send(&app, &project, Segment::new(replay_id, 0, START).envelope()).await;
+
+    let event_id = Uuid::new_v4().simple().to_string();
+    let event = json!({
+        "event_id": event_id,
+        "timestamp": chrono::Utc::now().timestamp() as f64,
+        "platform": "javascript",
+        "level": "error",
+        "exception": {"values": [{"type": "TypeError", "value": "cart is undefined"}]},
+        "contexts": {"replay": {"replay_id": replay_id.simple().to_string()}},
+        "tags": {"replayId": replay_id.simple().to_string()},
+    })
+    .to_string();
+    let envelope = format!(
+        "{{\"event_id\":\"{event_id}\"}}\n{{\"type\":\"event\",\"length\":{}}}\n{event}\n",
+        event.len()
+    );
+    send(&app, &project, envelope.into_bytes()).await;
+    let issue_id: Uuid = crate::common::eventually(|| async {
+        sqlx::query_scalar("SELECT issue_id FROM events WHERE project_id = $1")
+            .bind(project.id)
+            .fetch_optional(&db.pool)
+            .await
+            .unwrap()
+    })
+    .await;
+
+    let (status, replays) = get(&app, &project, &format!("/issues/{issue_id}/replays")).await;
+    assert_eq!(status, 200, "{replays}");
+    assert_eq!(replays.as_array().unwrap().len(), 1);
+    assert_eq!(replays[0]["id"], replay_id.to_string());
+
+    let (_, detail) = get(&app, &project, &format!("/replays/{replay_id}")).await;
+    assert_eq!(detail["events"][0]["issue_id"], issue_id.to_string());
+    assert_eq!(detail["events"][0]["title"], "TypeError: cart is undefined");
+}
+
+#[actix_web::test]
+async fn deleting_a_replay_takes_its_recordings() {
+    let db = TestDb::new().await;
+    let project = project(&db, "Shop").await;
+    let app = crate::common::app(&db.pool).await;
+    let replay_id = Uuid::new_v4();
+    send(&app, &project, Segment::new(replay_id, 0, START).envelope()).await;
+    send(&app, &project, Segment::new(replay_id, 1, START).envelope()).await;
+
+    let req = test::TestRequest::delete()
+        .uri(&format!("/api/projects/{}/replays/{replay_id}", project.id))
+        .insert_header(("Authorization", format!("Bearer {}", project.token)))
+        .to_request();
+    assert_eq!(test::call_service(&app, req).await.status(), 204);
+    assert_eq!(count(&db, "replays").await, 0);
+    assert_eq!(count(&db, "replay_segments").await, 0);
+}
+
+#[actix_web::test]
+async fn a_viewer_watches_replays_but_cannot_delete_them() {
+    use rustrak::models::UserRole;
+    let db = TestDb::new().await;
+    let project = project(&db, "Shop").await;
+    let app = crate::common::app(&db.pool).await;
+    let replay_id = Uuid::new_v4();
+    send(&app, &project, Segment::new(replay_id, 0, START).envelope()).await;
+    let viewer = crate::common::seed_user(&db.pool, "viewer@example.test", UserRole::Member).await;
+    crate::common::grant_project_role(&db.pool, project.id, viewer.id, "Viewer")
+        .await
+        .unwrap();
+    let token = crate::common::token_for(&db.pool, viewer.id).await;
+
+    let call =
+        |req: test::TestRequest| req.insert_header(("Authorization", format!("Bearer {token}")));
+    let path = format!("/api/projects/{}/replays/{replay_id}", project.id);
+    let resp =
+        test::call_service(&app, call(test::TestRequest::get().uri(&path)).to_request()).await;
+    assert_eq!(resp.status(), 200);
+    let resp = test::call_service(
+        &app,
+        call(test::TestRequest::delete().uri(&path)).to_request(),
+    )
+    .await;
+    assert_eq!(resp.status(), 403);
+}
+
+#[actix_web::test]
+async fn retention_deletes_replays_that_ended_before_the_events_window() {
+    use rustrak::models::storage::CleanupFilter;
+    use rustrak::services::storage::StorageService;
+    let db = TestDb::new().await;
+    let project = project(&db, "Shop").await;
+    let app = crate::common::app(&db.pool).await;
+    let old = Uuid::new_v4();
+    let recent = Uuid::new_v4();
+    // START is in December 2025: more than 30 days before any run of this.
+    send(&app, &project, Segment::new(old, 0, START).envelope()).await;
+    let now = chrono::Utc::now().timestamp() as f64;
+    send(
+        &app,
+        &project,
+        Segment::new(recent, 0, now - 60.0).envelope(),
+    )
+    .await;
+
+    // A transaction-only purge leaves them.
+    let transactions = CleanupFilter {
+        include_events: false,
+        ..CleanupFilter::all()
+    };
+    StorageService::execute_cleanup(&db.pool, 30, Some(project.id), transactions)
+        .await
+        .unwrap();
+    assert_eq!(count(&db, "replays").await, 2);
+
+    StorageService::execute_cleanup(&db.pool, 30, Some(project.id), CleanupFilter::all())
+        .await
+        .unwrap();
+    let left: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM replays")
+        .fetch_all(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(left, vec![recent]);
+    assert_eq!(count(&db, "replay_segments").await, 1);
+}

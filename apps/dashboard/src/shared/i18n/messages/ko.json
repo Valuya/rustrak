@@ -154,6 +154,7 @@
     "overviewDescription": "상태, 발생량, 최신 이슈를 한눈에 봅니다.",
     "issuesDescription": "핑거프린트별로 묶은 오류와 예외.",
     "releasesDescription": "배포와 각 버전의 상태.",
+    "replaysDescription": "오류가 나기 전 사용자가 한 일을 담은 세션 녹화입니다.",
     "performanceDescription": "트랜잭션 소요 시간과 스팬 워터폴.",
     "webVitalsDescription": "실제 사용자에게 각 페이지가 얼마나 빨리 로드되고 반응하는지.",
     "agentsDescription": "AI 에이전트 트레이스와 그 안의 스팬.",
@@ -919,6 +920,7 @@
       "overview": "개요",
       "issues": "이슈",
       "releases": "릴리스",
+      "replays": "리플레이",
       "performance": "성능",
       "webVitals": "Web Vitals",
       "agents": "에이전트",
@@ -1714,6 +1716,45 @@
     "search": "버전 검색…",
     "environment": "환경"
   },
+  "replays": {
+    "title": "리플레이",
+    "listTitle": "리플레이",
+    "detailTitle": "리플레이",
+    "count": "{count, plural, other {리플레이 #개}}",
+    "empty": {
+      "title": "아직 리플레이가 없습니다",
+      "description": "브라우저 SDK에 replayIntegration을 추가하고 replaysSessionSampleRate 또는 replaysOnErrorSampleRate를 설정하세요. 녹화가 여기에 표시됩니다."
+    },
+    "newer": "최신",
+    "older": "이전",
+    "pageOf": "{page} / {pages} 페이지",
+    "withErrors": "오류 있음",
+    "anonymous": "익명",
+    "errors": "{count, plural, =0 {오류 없음} other {오류 #개}}",
+    "segments": "{count, plural, other {세그먼트 #개}}",
+    "delete": "리플레이 삭제",
+    "deleteConfirm": "이 리플레이와 녹화를 삭제할까요? 되돌릴 수 없습니다.",
+    "recordingFailed": "녹화를 불러올 수 없습니다.",
+    "noSnapshot": "이 녹화에는 페이지의 전체 스냅샷이 없어 재생할 수 없습니다.",
+    "playerFailed": "플레이어를 시작할 수 없습니다.",
+    "facts": {
+      "type": "유형",
+      "environment": "환경",
+      "release": "릴리스",
+      "browser": "브라우저",
+      "os": "OS",
+      "device": "기기"
+    },
+    "type": {
+      "session": "세션",
+      "buffer": "오류 시"
+    },
+    "errorsTitle": "{count, plural, other {오류 #개}}",
+    "errorsNotStored": "{count, plural, other {SDK가 보고한 오류 #개는 여기에 저장되지 않았습니다.}}",
+    "noErrors": "이 리플레이 동안 오류가 없었습니다.",
+    "pages": "방문한 페이지",
+    "watchEventReplay": "이 이벤트의 리플레이 보기"
+  },
   "transactions": {
     "measurements": {
       "lcp": "LCP",
@@ -2461,6 +2502,7 @@
         "showOlderFailed": "이전 피드백을 불러오지 못했습니다."
       },
       "sectionAttachments": "첨부 파일",
+      "sectionReplay": "리플레이",
       "attachmentDownload": "다운로드",
       "attachmentsFailed": "첨부 파일을 불러오지 못했습니다",
       "userFeedbackFailed": "사용자 피드백을 불러오지 못했습니다"
@@ -2789,6 +2831,7 @@
         "issues": "이슈로 묶은 오류와 예외.",
         "feedback": "사용자가 피드백 위젯으로 보낸 내용.",
         "releases": "세션 기반의 릴리스 상태.",
+        "replays": "세션 녹화 재생.",
         "performance": "트랜잭션과 스팬.",
         "logs": "SDK에서 보낸 구조화된 로그.",
         "metrics": "SDK에서 보내는 카운터, 게이지, 분포.",
@@ -3541,6 +3584,7 @@
       "metrics": "메트릭",
       "sessions": "릴리스 상태",
       "releases": "릴리스",
+      "replays": "리플레이",
       "source-maps": "소스맵 및 디버그 파일",
       "alert-rules": "알림 규칙",
       "monitors": "크론 모니터",
@@ -3628,6 +3672,7 @@
       "metrics": "애플리케이션 메트릭: 카운터, 게이지, 분포.",
       "sessions": "릴리스 상태: 크래시 없는 세션과 사용자.",
       "releases": "릴리스와 그 커밋 및 배포.",
+      "replays": "세션 녹화와 그 세그먼트.",
       "source-maps": "읽기 쉬운 스택 트레이스를 보여 주는 데 쓰는 소스맵과 디버그 파일.",
       "alert-rules": "조건을 만족하면 Slack, 웹훅, 이메일로 알림을 보내는 규칙.",
       "monitors": "크론 모니터와 체크인.",

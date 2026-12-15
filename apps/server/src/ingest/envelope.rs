@@ -101,6 +101,15 @@ pub enum EnvelopeItemKind {
     /// Legacy user report (`{event_id, name, email, comments}`), shimmed
     /// into a feedback the way Sentry's `shim_to_feedback` does.
     UserReport(Bytes),
+    /// Session Replay metadata (`replay_event`): one per segment.
+    ReplayEvent(Bytes),
+    /// A Session Replay segment (`replay_recording`): a `{"segment_id":N}`
+    /// line, then rrweb events, zlib-compressed or plain JSON. Not JSON as a
+    /// whole, so the parser leaves its bytes alone.
+    ReplayRecording(Bytes),
+    /// A mobile replay's video (`replay_video`). Not stored yet: the seam
+    /// for native replays (#121).
+    ReplayVideo(Bytes),
     Attachment(Attachment),
     Other(String, Bytes),
 }
@@ -136,6 +145,9 @@ impl From<(ItemHeaders, Bytes)> for EnvelopeItemKind {
             "check_in" => Self::CheckIn(payload),
             "feedback" => Self::Feedback(payload),
             "user_report" => Self::UserReport(payload),
+            "replay_event" => Self::ReplayEvent(payload),
+            "replay_recording" => Self::ReplayRecording(payload),
+            "replay_video" => Self::ReplayVideo(payload),
             "attachment" => Self::Attachment(Attachment {
                 filename: headers.filename,
                 content_type: headers.content_type,

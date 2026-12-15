@@ -93,6 +93,7 @@ export {
   Unlink01Icon as Unlink,
   UserGroupIcon as Users,
   UserIcon as User,
+  VideoReplayIcon as VideoReplay,
   ViewIcon as Eye,
   ViewOffSlashIcon as EyeOff,
   VolumeMute02Icon as VolumeX,

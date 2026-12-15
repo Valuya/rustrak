@@ -154,6 +154,7 @@
     "overviewDescription": "一眼掌握运行状况、事件量与最新问题。",
     "issuesDescription": "按指纹分组的错误与异常。",
     "releasesDescription": "部署记录及各版本的运行状况。",
+    "replaysDescription": "用户在出错前操作的会话录像。",
     "performanceDescription": "事务耗时与 Span 瀑布图。",
     "webVitalsDescription": "每个页面对真实用户的加载和响应速度。",
     "agentsDescription": "AI 智能体追踪及其内部 Span。",
@@ -919,6 +920,7 @@
       "overview": "概览",
       "issues": "问题",
       "releases": "发布",
+      "replays": "会话回放",
       "performance": "性能",
       "webVitals": "Web Vitals",
       "agents": "智能体",
@@ -1714,6 +1716,45 @@
     "search": "搜索版本…",
     "environment": "环境"
   },
+  "replays": {
+    "title": "会话回放",
+    "listTitle": "会话回放",
+    "detailTitle": "会话回放",
+    "count": "{count, plural, other {# 个回放}}",
+    "empty": {
+      "title": "暂无回放",
+      "description": "在浏览器 SDK 中添加 replayIntegration，并设置 replaysSessionSampleRate 或 replaysOnErrorSampleRate。录像会显示在这里。"
+    },
+    "newer": "较新",
+    "older": "较早",
+    "pageOf": "第 {page} 页，共 {pages} 页",
+    "withErrors": "有错误",
+    "anonymous": "匿名",
+    "errors": "{count, plural, =0 {无错误} other {# 个错误}}",
+    "segments": "{count, plural, other {# 个分段}}",
+    "delete": "删除回放",
+    "deleteConfirm": "删除此回放及其录像？此操作无法撤销。",
+    "recordingFailed": "无法加载录像。",
+    "noSnapshot": "此录像没有页面的完整快照，无法播放。",
+    "playerFailed": "播放器无法启动。",
+    "facts": {
+      "type": "类型",
+      "environment": "环境",
+      "release": "版本",
+      "browser": "浏览器",
+      "os": "操作系统",
+      "device": "设备"
+    },
+    "type": {
+      "session": "会话",
+      "buffer": "出错时"
+    },
+    "errorsTitle": "{count, plural, other {# 个错误}}",
+    "errorsNotStored": "{count, plural, other {SDK 报告的 # 个错误未存储在此。}}",
+    "noErrors": "此回放期间没有错误。",
+    "pages": "访问的页面",
+    "watchEventReplay": "观看此事件的回放"
+  },
   "transactions": {
     "measurements": {
       "lcp": "LCP",
@@ -2461,6 +2502,7 @@
         "showOlderFailed": "无法加载更早的反馈。"
       },
       "sectionAttachments": "附件",
+      "sectionReplay": "会话回放",
       "attachmentDownload": "下载",
       "attachmentsFailed": "无法加载附件",
       "userFeedbackFailed": "无法加载用户反馈"
@@ -2789,6 +2831,7 @@
         "issues": "错误和异常，归并为问题。",
         "feedback": "用户通过反馈组件发送的内容。",
         "releases": "基于会话的版本健康度。",
+        "replays": "会话录像回放。",
         "performance": "事务和 span。",
         "logs": "来自 SDK 的结构化日志。",
         "metrics": "来自 SDK 的计数器、仪表和分布。",
@@ -3541,6 +3584,7 @@
       "metrics": "指标",
       "sessions": "版本健康度",
       "releases": "版本",
+      "replays": "会话回放",
       "source-maps": "Source map 与调试文件",
       "alert-rules": "告警规则",
       "monitors": "Cron 监控",
@@ -3628,6 +3672,7 @@
       "metrics": "应用指标：计数器、仪表和分布。",
       "sessions": "版本健康度：无崩溃会话和用户。",
       "releases": "版本及其提交和部署。",
+      "replays": "会话录像及其分段。",
       "source-maps": "用于显示可读堆栈的 Source Map 和调试文件。",
       "alert-rules": "满足条件时通过 Slack、Webhook 或邮件发送通知的规则。",
       "monitors": "Cron 监控及其签到。",
