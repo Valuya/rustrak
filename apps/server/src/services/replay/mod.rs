@@ -161,6 +161,7 @@ impl ReplayService {
         project_id: i32,
         event: &ReplayEvent,
         recording: &store::Transcoded,
+        video: Option<&[u8]>,
         now: DateTime<Utc>,
     ) -> AppResult<()> {
         let mut tx = pool.begin().await?;
@@ -202,6 +203,7 @@ impl ReplayService {
             event.segment_id,
             event.timestamp,
             recording,
+            video,
         )
         .await?;
         if !stored {
@@ -212,7 +214,7 @@ impl ReplayService {
             );
             return Ok(());
         }
-        let size = recording.data.len() as i64;
+        let size = store::stored_size(recording, video);
         sqlx::query(
             "UPDATE replays SET started_at = $2, finished_at = $3, \
              segment_count = segment_count + 1, size = size + $4, \
@@ -343,7 +345,7 @@ impl ReplayService {
         .await?;
         let row = row.ok_or_else(|| AppError::NotFound(format!("Replay {replay_id} not found")))?;
         let segments: Vec<ReplaySegmentInfo> = sqlx::query_as(
-            "SELECT segment_id, timestamp, raw_size, size FROM replay_segments \
+            "SELECT segment_id, timestamp, raw_size, size, video_size FROM replay_segments \
              WHERE replay_id = $1 ORDER BY segment_id",
         )
         .bind(replay_id)

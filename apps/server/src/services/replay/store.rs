@@ -182,6 +182,35 @@ impl<R: Read, W: Write> Read for Tee<'_, R, W> {
     }
 }
 
+/// What a segment takes as stored: its recording and its video.
+pub fn stored_size(recording: &Transcoded, video: Option<&[u8]>) -> i64 {
+    (recording.data.len() + video.map_or(0, <[u8]>::len)) as i64
+}
+
+/// A mobile segment's video, as it was sent (mp4).
+pub async fn open_video(
+    pool: &DbPool,
+    project_id: i32,
+    replay_id: Uuid,
+    segment_id: i32,
+) -> AppResult<Bytes> {
+    let video: Option<Option<Vec<u8>>> = sqlx::query_scalar(
+        "SELECT s.video FROM replay_segments s JOIN replays r ON r.id = s.replay_id \
+         WHERE r.project_id = $1 AND s.replay_id = $2 AND s.segment_id = $3",
+    )
+    .bind(project_id)
+    .bind(replay_id)
+    .bind(segment_id)
+    .persistent(false)
+    .fetch_optional(pool)
+    .await?;
+    video.flatten().map(Bytes::from).ok_or_else(|| {
+        AppError::NotFound(format!(
+            "Segment {segment_id} of replay {replay_id} has no video"
+        ))
+    })
+}
+
 /// A stored recording's rrweb JSON, as a reader. The frame is the stored
 /// bytes after their format byte.
 pub fn decoder(stored: &[u8]) -> AppResult<impl Read + '_> {
@@ -209,17 +238,21 @@ pub async fn put(
     segment_id: u16,
     timestamp: chrono::DateTime<chrono::Utc>,
     recording: &Transcoded,
+    video: Option<&[u8]>,
 ) -> AppResult<bool> {
     let inserted = sqlx::query(
-        "INSERT INTO replay_segments (replay_id, segment_id, timestamp, raw_size, size, data) \
-         VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (replay_id, segment_id) DO NOTHING",
+        "INSERT INTO replay_segments \
+         (replay_id, segment_id, timestamp, raw_size, size, data, video, video_size) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (replay_id, segment_id) DO NOTHING",
     )
     .bind(replay_id)
     .bind(i32::from(segment_id))
     .bind(timestamp)
     .bind(i64::try_from(recording.raw_size).unwrap_or(i64::MAX))
-    .bind(recording.data.len() as i64)
+    .bind(stored_size(recording, video))
     .bind(&recording.data)
+    .bind(video)
+    .bind(video.map(|v| v.len() as i64))
     // A cached statement would keep the last recording bound to it.
     .persistent(false)
     .execute(&mut *conn)

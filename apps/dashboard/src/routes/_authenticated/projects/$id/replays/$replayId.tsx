@@ -14,8 +14,10 @@ import {
   canReplay,
   formatReplayDuration,
   replayUserLabel,
+  videoSegments,
 } from '@/features/replay/model/replay';
 import { ReplayPlayer } from '@/features/replay/ui/components/replay-player';
+import { VideoPlayer } from '@/features/replay/ui/components/video-player';
 import { useTranslations } from '@/shared/i18n/use-translations';
 import { formatBytes } from '@/shared/lib/utils';
 import { Link } from '@/shared/ui/components/link';
@@ -83,13 +85,26 @@ function ReplayPage() {
       <Page>
         <div className="flex flex-col gap-6 lg:flex-row">
           <div className="min-w-0 flex-1">
-            <Recording projectId={projectId} replay={replay} />
+            <Screen projectId={projectId} replay={replay} />
           </div>
           <ReplayFacts projectId={projectId} replay={replay} />
         </div>
       </Page>
     </div>
   );
+}
+
+/** A mobile replay's videos, or a web replay rebuilt from its recording. */
+function Screen({
+  projectId,
+  replay,
+}: {
+  projectId: number;
+  replay: ReplayDetail;
+}) {
+  const videos = videoSegments(projectId, replay);
+  if (videos.length > 0) return <VideoPlayer videos={videos} />;
+  return <Recording projectId={projectId} replay={replay} />;
 }
 
 function Recording({

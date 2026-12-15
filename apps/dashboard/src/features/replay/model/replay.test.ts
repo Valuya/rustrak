@@ -6,6 +6,7 @@ import {
   mergeSegments,
   replayUserLabel,
   replayUuid,
+  videoSegments,
 } from './replay';
 
 const ID = '36b75d9fa11f45459412a96c41bdf691';
@@ -88,5 +89,31 @@ describe('mergeSegments', () => {
     ]);
     expect(canReplay(events)).toBe(true);
     expect(canReplay(mergeSegments([[{ type: 3, timestamp: 1 }]]))).toBe(false);
+  });
+});
+
+describe('videoSegments', () => {
+  it('lists the segments with a video, in order, with their address', () => {
+    const replay = {
+      id: 'abc',
+      segments: [
+        { segment_id: 2, video_size: 10 },
+        { segment_id: 0, video_size: 12 },
+        { segment_id: 1, video_size: null },
+      ],
+    };
+    expect(videoSegments(7, replay)).toEqual([
+      { segmentId: 0, url: '/api/projects/7/replays/abc/segments/0/video' },
+      { segmentId: 2, url: '/api/projects/7/replays/abc/segments/2/video' },
+    ]);
+  });
+
+  it('is empty for a web replay', () => {
+    expect(
+      videoSegments(7, {
+        id: 'abc',
+        segments: [{ segment_id: 0, video_size: null }],
+      }),
+    ).toEqual([]);
   });
 });

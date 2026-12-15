@@ -291,8 +291,14 @@ async fn seed(db: &TestDb) -> (Seed, String) {
         None,
     )
     .unwrap();
+    // A mobile segment, so its video is served too.
     rustrak::services::replay::ReplayService::ingest(
-        &db.pool, project.id, &replay, &recording, now,
+        &db.pool,
+        project.id,
+        &replay,
+        &recording,
+        Some(b"\0\0\0\x18ftypmp42"),
+        now,
     )
     .await
     .unwrap();

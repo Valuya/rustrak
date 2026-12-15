@@ -181,6 +181,121 @@ pub async fn get_replay_segment(
     Ok(response.streaming(inflate(stored)))
 }
 
+/// A segment's video. Untyped in the spec, as attachments are: the client
+/// validates bodies with zod, which has no type for a binary one.
+#[cfg(feature = "openapi")]
+#[derive(utoipa::ToSchema)]
+#[schema(value_type = Value)]
+pub struct ReplayVideo(#[allow(dead_code)] Vec<u8>);
+
+#[cfg_attr(feature = "openapi", utoipa::path(
+    get,
+    path = "/api/projects/{project_id}/replays/{replay_id}/segments/{segment_id}/video",
+    operation_id = "replays.getSegmentVideo",
+    tag = "Replays",
+    params(
+        ("project_id" = i32, Path, description = "Project ID"),
+        ("replay_id" = uuid::Uuid, Path, description = "Replay ID"),
+        ("segment_id" = i32, Path, description = "Segment number, from 0"),
+    ),
+    responses(
+        (status = 200, description = "The segment's video, as the mobile SDK recorded it", body = ReplayVideo, content_type = "video/mp4"),
+        (status = 206, description = "The byte range asked for with `Range`", body = ReplayVideo, content_type = "video/mp4"),
+        (status = 401, description = "Unauthorized", body = crate::error::ErrorResponse),
+        (status = 403, description = "Forbidden", body = crate::error::ErrorResponse),
+        (status = 404, description = "Not found, or a web segment, which has no video", body = crate::error::ErrorResponse),
+        (status = 416, description = "The range asked for is outside the video", body = crate::error::ErrorResponse),
+    ),
+    security(("bearer_auth" = [])),
+))]
+/// Returns a mobile replay segment's video (mp4). Takes one `Range`, as a
+/// `<video>` element asks for it: Safari plays nothing without one.
+pub async fn get_replay_segment_video(
+    req: HttpRequest,
+    pool: web::Data<DbPool>,
+    path: web::Path<(i32, Uuid, i32)>,
+    actor: ApiActor,
+) -> AppResult<HttpResponse> {
+    let (project_id, replay_id, segment_id) = path.into_inner();
+    actor.require(Resource::Replays, Action::Read, Some(project_id))?;
+    let video = store::open_video(pool.get_ref(), project_id, replay_id, segment_id).await?;
+    let len = video.len() as u64;
+    let range = req
+        .headers()
+        .get(header::RANGE)
+        .and_then(|v| v.to_str().ok())
+        .map(|v| byte_range(v, len));
+    let mut response = match range {
+        // An unreadable or multi-part range is ignored, as RFC 9110 allows.
+        None | Some(Err(RangeError::Ignored)) => HttpResponse::Ok(),
+        Some(Err(RangeError::Unsatisfiable)) => {
+            return Ok(HttpResponse::RangeNotSatisfiable()
+                .insert_header((header::CONTENT_RANGE, format!("bytes */{len}")))
+                .json(crate::error::ErrorResponse {
+                    error: crate::error::ErrorDetail {
+                        error_type: "range_not_satisfiable".into(),
+                        message: format!("The video is {len} bytes"),
+                        fields: vec![],
+                        incident_id: None,
+                    },
+                }));
+        }
+        Some(Ok((start, end))) => {
+            return Ok(HttpResponse::PartialContent()
+                .content_type("video/mp4")
+                .insert_header((header::ACCEPT_RANGES, "bytes"))
+                .insert_header((header::CONTENT_RANGE, format!("bytes {start}-{end}/{len}")))
+                .insert_header((header::CACHE_CONTROL, "private, max-age=86400, immutable"))
+                .body(video.slice(start as usize..=end as usize)));
+        }
+    };
+    Ok(response
+        .content_type("video/mp4")
+        .insert_header((header::ACCEPT_RANGES, "bytes"))
+        // A segment never changes once stored.
+        .insert_header((header::CACHE_CONTROL, "private, max-age=86400, immutable"))
+        .body(video))
+}
+
+#[derive(Debug, PartialEq)]
+enum RangeError {
+    Ignored,
+    Unsatisfiable,
+}
+
+/// The first and last byte of a single `bytes=` range over `len` bytes.
+fn byte_range(header: &str, len: u64) -> Result<(u64, u64), RangeError> {
+    let spec = header
+        .trim()
+        .strip_prefix("bytes=")
+        .ok_or(RangeError::Ignored)?;
+    if spec.contains(',') {
+        return Err(RangeError::Ignored);
+    }
+    let (first, last) = spec.split_once('-').ok_or(RangeError::Ignored)?;
+    let number = |s: &str| s.trim().parse::<u64>().map_err(|_| RangeError::Ignored);
+    let (start, end) = match (first.trim().is_empty(), last.trim().is_empty()) {
+        // `bytes=-N`: the last N bytes.
+        (true, false) => {
+            let suffix = number(last)?;
+            if suffix == 0 {
+                return Err(RangeError::Unsatisfiable);
+            }
+            (
+                len.saturating_sub(suffix),
+                len.checked_sub(1).ok_or(RangeError::Unsatisfiable)?,
+            )
+        }
+        (false, true) => (number(first)?, len.saturating_sub(1)),
+        (false, false) => (number(first)?, number(last)?.min(len.saturating_sub(1))),
+        (true, true) => return Err(RangeError::Ignored),
+    };
+    if start >= len || start > end {
+        return Err(RangeError::Unsatisfiable);
+    }
+    Ok((start, end))
+}
+
 fn accepts_zstd(req: &HttpRequest) -> bool {
     req.headers()
         .get_all(header::ACCEPT_ENCODING)
@@ -301,6 +416,10 @@ pub fn configure_project(cfg: &mut web::ServiceConfig) {
             web::get().to(get_replay_segment),
         )
         .route(
+            "/replays/{replay_id}/segments/{segment_id}/video",
+            web::get().to(get_replay_segment_video),
+        )
+        .route(
             "/issues/{issue_id}/replays",
             web::get().to(list_issue_replays),
         );
@@ -308,7 +427,28 @@ pub fn configure_project(cfg: &mut web::ServiceConfig) {
 
 #[cfg(test)]
 mod tests {
-    use super::accepts_zstd;
+    use super::{RangeError, accepts_zstd, byte_range};
+
+    #[test]
+    fn a_single_byte_range_is_read() {
+        assert_eq!(byte_range("bytes=0-", 100), Ok((0, 99)));
+        assert_eq!(byte_range("bytes=10-19", 100), Ok((10, 19)));
+        assert_eq!(byte_range("bytes=90-500", 100), Ok((90, 99)));
+        assert_eq!(byte_range("bytes=-10", 100), Ok((90, 99)));
+        assert_eq!(byte_range("bytes=-500", 100), Ok((0, 99)));
+        assert_eq!(
+            byte_range("bytes=100-", 100),
+            Err(RangeError::Unsatisfiable)
+        );
+        assert_eq!(
+            byte_range("bytes=20-10", 100),
+            Err(RangeError::Unsatisfiable)
+        );
+        assert_eq!(byte_range("bytes=-0", 100), Err(RangeError::Unsatisfiable));
+        assert_eq!(byte_range("bytes=0-1,5-6", 100), Err(RangeError::Ignored));
+        assert_eq!(byte_range("items=0-1", 100), Err(RangeError::Ignored));
+        assert_eq!(byte_range("bytes=x-1", 100), Err(RangeError::Ignored));
+    }
     use actix_web::test::TestRequest;
 
     #[test]

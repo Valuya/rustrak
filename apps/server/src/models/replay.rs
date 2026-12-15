@@ -387,8 +387,12 @@ pub struct ReplaySegmentInfo {
     pub timestamp: DateTime<Utc>,
     /// The rrweb JSON's size, in bytes.
     pub raw_size: i64,
-    /// Its size as stored, in bytes.
+    /// Its size as stored, in bytes, its video included.
     pub size: i64,
+    /// A mobile segment's video (mp4), in bytes; `null` for the web,
+    /// whose screen is rebuilt from the recording instead.
+    #[cfg_attr(feature = "openapi", schema(required))]
+    pub video_size: Option<i64>,
 }
 
 /// A replay with its segments, and the errors stored from it.

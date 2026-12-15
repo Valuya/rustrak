@@ -1779,7 +1779,13 @@
     "errorsNotStored": "{count, plural, other {SDK가 보고한 오류 #개는 여기에 저장되지 않았습니다.}}",
     "noErrors": "이 리플레이 동안 오류가 없었습니다.",
     "pages": "방문한 페이지",
-    "watchEventReplay": "이 이벤트의 리플레이 보기"
+    "watchEventReplay": "이 이벤트의 리플레이 보기",
+    "video": {
+      "segment": "세그먼트 {current} / {total}",
+      "previous": "이전 세그먼트",
+      "next": "다음 세그먼트",
+      "failed": "이 세그먼트의 동영상을 재생할 수 없습니다."
+    }
   },
   "transactions": {
     "measurements": {

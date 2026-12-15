@@ -13964,6 +13964,114 @@
         ]
       }
     },
+    "/api/projects/{project_id}/replays/{replay_id}/segments/{segment_id}/video": {
+      "get": {
+        "tags": [
+          "Replays"
+        ],
+        "summary": "Returns a mobile replay segment's video (mp4). Takes one `Range`, as a\n`<video>` element asks for it: Safari plays nothing without one.",
+        "operationId": "replays.getSegmentVideo",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "replay_id",
+            "in": "path",
+            "description": "Replay ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "segment_id",
+            "in": "path",
+            "description": "Segment number, from 0",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The segment's video, as the mobile SDK recorded it",
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayVideo"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "The byte range asked for with `Range`",
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayVideo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or a web segment, which has no video",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "The range asked for is outside the video",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/projects/{project_id}/sessions/stats": {
       "get": {
         "tags": [
@@ -30221,7 +30329,8 @@
           "segment_id",
           "timestamp",
           "raw_size",
-          "size"
+          "size",
+          "video_size"
         ],
         "properties": {
           "raw_size": {
@@ -30236,11 +30345,19 @@
           "size": {
             "type": "integer",
             "format": "int64",
-            "description": "Its size as stored, in bytes."
+            "description": "Its size as stored, in bytes, its video included."
           },
           "timestamp": {
             "type": "string",
             "format": "date-time"
+          },
+          "video_size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "A mobile segment's video (mp4), in bytes; `null` for the web,\nwhose screen is rebuilt from the recording instead."
           }
         }
       },
@@ -30416,6 +30533,9 @@
             ]
           }
         }
+      },
+      "ReplayVideo": {
+        "description": "A segment's video. Untyped in the spec, as attachments are: the client\nvalidates bodies with zod, which has no type for a binary one."
       },
       "RepoCommit": {
         "type": "object",
