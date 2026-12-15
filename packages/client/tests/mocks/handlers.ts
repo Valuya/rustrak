@@ -173,6 +173,7 @@ export const mockProjects = [
     forward_dsn: null,
     forward_enabled: true,
     scrub_ip_addresses: false,
+    scrub_replays: true,
     created_at: '2026-01-20T10:00:00.000Z',
     updated_at: '2026-01-20T10:00:00.000Z',
     platform: 'javascript',
@@ -194,6 +195,7 @@ export const mockProjects = [
     forward_dsn: null,
     forward_enabled: true,
     scrub_ip_addresses: false,
+    scrub_replays: true,
     created_at: '2026-01-19T10:00:00.000Z',
     updated_at: '2026-01-19T10:00:00.000Z',
     platform: null,
@@ -247,6 +249,7 @@ export const handlers = [
       forward_dsn: null,
       forward_enabled: true,
       scrub_ip_addresses: false,
+      scrub_replays: true,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
       // Mirrors the server: an omitted platform stays NULL, a supplied one is
