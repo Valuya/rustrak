@@ -1725,10 +1725,30 @@
       "title": "リプレイはまだありません",
       "description": "ブラウザ SDK に replayIntegration を追加し、replaysSessionSampleRate または replaysOnErrorSampleRate を設定してください。録画がここに表示されます。"
     },
-    "newer": "新しい順",
-    "older": "古い順",
-    "pageOf": "{page} / {pages} ページ",
     "withErrors": "エラーあり",
+    "columns": {
+      "replay": "リプレイ",
+      "browser": "ブラウザ",
+      "duration": "長さ",
+      "errors": "エラー",
+      "size": "サイズ",
+      "started": "開始"
+    },
+    "fields": {
+      "user": "ユーザー",
+      "environment": "環境",
+      "release": "リリース"
+    },
+    "sort": {
+      "shortest": "短い順",
+      "longest": "長い順",
+      "fewest": "エラーが少ない順",
+      "most": "エラーが多い順",
+      "oldest": "古い順",
+      "newest": "新しい順"
+    },
+    "search": "訪問した URL を検索…",
+    "emptyFiltered": "一致するリプレイはありません。",
     "anonymous": "匿名",
     "errors": "{count, plural, =0 {エラーなし} other {# 件のエラー}}",
     "segments": "{count, plural, other {# セグメント}}",

@@ -1725,10 +1725,30 @@
       "title": "Încă nu există replay-uri",
       "description": "Adăugați replayIntegration în SDK-ul de browser și setați replaysSessionSampleRate sau replaysOnErrorSampleRate. Înregistrările vor apărea aici."
     },
-    "newer": "Mai noi",
-    "older": "Mai vechi",
-    "pageOf": "Pagina {page} din {pages}",
     "withErrors": "Cu erori",
+    "columns": {
+      "replay": "Reluare",
+      "browser": "Browser",
+      "duration": "Durată",
+      "errors": "Erori",
+      "size": "Dimensiune",
+      "started": "Început"
+    },
+    "fields": {
+      "user": "Utilizator",
+      "environment": "Mediu",
+      "release": "Versiune"
+    },
+    "sort": {
+      "shortest": "Cele mai scurte întâi",
+      "longest": "Cele mai lungi întâi",
+      "fewest": "Cele mai puține erori întâi",
+      "most": "Cele mai multe erori întâi",
+      "oldest": "Cele mai vechi întâi",
+      "newest": "Cele mai noi întâi"
+    },
+    "search": "Caută în URL-urile vizitate…",
+    "emptyFiltered": "Nicio reluare nu se potrivește.",
     "anonymous": "Anonim",
     "errors": "{count, plural, =0 {Fără erori} =1 {# eroare} other {# erori}}",
     "segments": "{count, plural, =1 {# segment} other {# segmente}}",

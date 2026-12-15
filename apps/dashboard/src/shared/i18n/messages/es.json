@@ -1725,10 +1725,30 @@
       "title": "Aún no hay replays",
       "description": "Añade replayIntegration al SDK del navegador y define replaysSessionSampleRate o replaysOnErrorSampleRate. Las grabaciones aparecerán aquí."
     },
-    "newer": "Más recientes",
-    "older": "Más antiguos",
-    "pageOf": "Página {page} de {pages}",
     "withErrors": "Con errores",
+    "columns": {
+      "replay": "Repetición",
+      "browser": "Navegador",
+      "duration": "Duración",
+      "errors": "Errores",
+      "size": "Tamaño",
+      "started": "Inicio"
+    },
+    "fields": {
+      "user": "Usuario",
+      "environment": "Entorno",
+      "release": "Versión"
+    },
+    "sort": {
+      "shortest": "Las más cortas primero",
+      "longest": "Las más largas primero",
+      "fewest": "Menos errores primero",
+      "most": "Más errores primero",
+      "oldest": "Las más antiguas primero",
+      "newest": "Las más recientes primero"
+    },
+    "search": "Buscar en las URL visitadas…",
+    "emptyFiltered": "Ninguna repetición coincide.",
     "anonymous": "Anónimo",
     "errors": "{count, plural, =0 {Sin errores} =1 {# error} other {# errores}}",
     "segments": "{count, plural, =1 {# segmento} other {# segmentos}}",

@@ -2640,7 +2640,8 @@ export class Replays extends HeyApiClient {
     }
     
     /**
-     * Lists a project's session replays, the latest started first.
+     * Lists a project's session replays, the latest started first, or by
+     * duration or error count.
      */
     public list<ThrowOnError extends boolean = false>(options: Options<ReplaysListData, ThrowOnError>): RequestResult<ReplaysListResponses, ReplaysListErrors, ThrowOnError> {
         return (options.client ?? this.client).get<ReplaysListResponses, ReplaysListErrors, ThrowOnError>({
