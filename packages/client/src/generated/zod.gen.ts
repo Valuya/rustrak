@@ -1910,6 +1910,81 @@ export const zReleaseSummary = z.object({
     version: z.string()
 });
 
+/**
+ * An error event stored from a replay.
+ */
+export const zReplayErrorEvent = z.object({
+    event_id: z.string(),
+    id: z.uuid(),
+    issue_id: z.uuid(),
+    timestamp: z.iso.datetime({ offset: true }),
+    title: z.string()
+});
+
+/**
+ * rrweb's events, as the SDK recorded them: a JSON array.
+ */
+export const zReplayRecording = z.array(z.record(z.string(), z.unknown()));
+
+/**
+ * One segment of a replay, without its recording.
+ */
+export const zReplaySegmentInfo = z.object({
+    raw_size: z.int(),
+    segment_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    size: z.int(),
+    timestamp: z.iso.datetime({ offset: true })
+});
+
+/**
+ * `replay_type`: recorded from the start, or buffered and sent because of
+ * an error (`replaysOnErrorSampleRate`).
+ */
+export const zReplayType = z.enum(['session', 'buffer']);
+
+export const zReplayUser = z.object({
+    email: z.nullable(z.string()),
+    id: z.nullable(z.string()),
+    ip_address: z.nullable(z.string()),
+    username: z.nullable(z.string())
+});
+
+/**
+ * A replay as lists show it.
+ */
+export const zReplaySummary = z.object({
+    browser_name: z.nullable(z.string()),
+    browser_version: z.nullable(z.string()),
+    device_name: z.nullable(z.string()),
+    duration_seconds: z.int(),
+    environment: z.string(),
+    error_ids: z.array(z.string()),
+    finished_at: z.iso.datetime({ offset: true }),
+    id: z.uuid(),
+    os_name: z.nullable(z.string()),
+    os_version: z.nullable(z.string()),
+    platform: z.string(),
+    project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    release: z.string(),
+    replay_type: zReplayType,
+    sdk_name: z.string(),
+    sdk_version: z.string(),
+    segment_count: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    size: z.int(),
+    started_at: z.iso.datetime({ offset: true }),
+    trace_ids: z.array(z.string()),
+    urls: z.array(z.string()),
+    user: zReplayUser
+});
+
+/**
+ * A replay with its segments, and the errors stored from it.
+ */
+export const zReplayDetail = z.intersection(zReplaySummary, z.object({
+    events: z.array(zReplayErrorEvent),
+    segments: z.array(zReplaySegmentInfo)
+}));
+
 export const zRepoCommit = z.object({
     author_login: z.nullable(z.string()),
     author_name: z.string(),
@@ -4910,6 +4985,16 @@ export const zIssuesGetHashesPath = z.object({
  */
 export const zIssuesGetHashesResponse = z.array(zGrouping);
 
+export const zReplaysListForIssuePath = z.object({
+    project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    issue_id: z.uuid()
+});
+
+/**
+ * Up to 50 replays the issue's stored events happened in, the latest first
+ */
+export const zReplaysListForIssueResponse = z.array(zReplaySummary);
+
 export const zIssuesMarkSeenPath = z.object({
     project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
     issue_id: z.uuid()
@@ -5482,6 +5567,84 @@ export const zReleasesNewIssuesQuery = z.object({
  * Issues first seen in this release, most recent first
  */
 export const zReleasesNewIssuesResponse = z.array(zIssueResponse);
+
+export const zReplaysListPath = z.object({
+    project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }))
+});
+
+export const zReplaysListQuery = z.object({
+    page: z.optional(z.int().check(z.gte(1))),
+    per_page: z.optional(z.int().check(z.gte(1), z.lte(100))),
+    environment: z.nullish(z.string()),
+    release: z.nullish(z.string()),
+    period: z.nullish(z.string()),
+    with_errors: z.optional(z.boolean())
+});
+
+/**
+ * Offset-based paginated response wrapper
+ */
+export const zReplaysListResponse = z.object({
+    items: z.array(z.object({
+        browser_name: z.nullable(z.string()),
+        browser_version: z.nullable(z.string()),
+        device_name: z.nullable(z.string()),
+        duration_seconds: z.int(),
+        environment: z.string(),
+        error_ids: z.array(z.string()),
+        finished_at: z.iso.datetime({ offset: true }),
+        id: z.uuid(),
+        os_name: z.nullable(z.string()),
+        os_version: z.nullable(z.string()),
+        platform: z.string(),
+        project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+        release: z.string(),
+        replay_type: zReplayType,
+        sdk_name: z.string(),
+        sdk_version: z.string(),
+        segment_count: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+        size: z.int(),
+        started_at: z.iso.datetime({ offset: true }),
+        trace_ids: z.array(z.string()),
+        urls: z.array(z.string()),
+        user: zReplayUser
+    })),
+    page: z.int(),
+    per_page: z.int(),
+    total_count: z.int(),
+    total_pages: z.int()
+});
+
+export const zReplaysDeletePath = z.object({
+    project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    replay_id: z.uuid()
+});
+
+/**
+ * The replay and its recordings are gone
+ */
+export const zReplaysDeleteResponse = z.void();
+
+export const zReplaysGetPath = z.object({
+    project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    replay_id: z.uuid()
+});
+
+/**
+ * The replay, its segments and the errors stored from it
+ */
+export const zReplaysGetResponse = zReplayDetail;
+
+export const zReplaysGetSegmentPath = z.object({
+    project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    replay_id: z.uuid(),
+    segment_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }))
+});
+
+/**
+ * The segment's rrweb events
+ */
+export const zReplaysGetSegmentResponse = zReplayRecording;
 
 export const zSessionsGetStatsPath = z.object({
     project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }))
