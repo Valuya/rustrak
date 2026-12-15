@@ -2011,6 +2011,7 @@
       "metrics": "Metrici",
       "uptime": "Verificări de disponibilitate",
       "crons": "Check-in-uri cron",
+      "replays": "Reluări de sesiune",
       "sourceMaps": "Source maps",
       "debugFiles": "Source maps și fișiere de depanare"
     },
@@ -2113,6 +2114,7 @@
       "metrics": "{count, plural, =1 {# metrică} other {# metrici}}",
       "uptimeChecks": "{count, plural, =1 {# verificare de disponibilitate} other {# verificări de disponibilitate}}",
       "cronCheckIns": "{count, plural, =1 {# check-in cron} other {# check-in-uri cron}}",
+      "replays": "{count, plural, =1 {# reluare de sesiune} other {# reluări de sesiune}}",
       "emptyIssues": "{count, plural, =1 {# issue gol} other {# issues goale}}",
       "sourceMaps": "{count, plural, =1 {# source map nefolosit} other {# source maps nefolosite}}",
       "pluginRows": "{count, plural, =1 {# rând de plugin} few {# rânduri de pluginuri} other {# de rânduri de pluginuri}}",
@@ -2126,6 +2128,7 @@
       "metrics": "Contoare, gauge-uri și distribuții",
       "uptime": "Cereri către URL-urile monitorizate",
       "crons": "Rulări raportate de joburile programate",
+      "replays": "Sesiuni de browser înregistrate, după momentul în care s-au încheiat",
       "debugFiles": "De la ultima încărcare sau utilizare: unul care încă simbolizează erori este păstrat"
     },
     "delete": {

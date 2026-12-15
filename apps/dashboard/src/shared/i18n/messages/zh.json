@@ -2011,6 +2011,7 @@
       "metrics": "指标",
       "uptime": "可用性检查",
       "crons": "Cron 签到",
+      "replays": "会话回放",
       "sourceMaps": "Source map",
       "debugFiles": "Source map 和调试文件"
     },
@@ -2113,6 +2114,7 @@
       "metrics": "{count, plural, other {# 个指标}}",
       "uptimeChecks": "{count, plural, other {# 次可用性检查}}",
       "cronCheckIns": "{count, plural, other {# 次 cron 签到}}",
+      "replays": "{count, plural, other {# 个会话回放}}",
       "emptyIssues": "{count} 个空 issue",
       "sourceMaps": "{count} 个未使用的 source map",
       "pluginRows": "{count} 行插件数据",
@@ -2126,6 +2128,7 @@
       "metrics": "计数器、仪表和分布",
       "uptime": "对受监控 URL 的请求",
       "crons": "定时任务上报的运行记录",
+      "replays": "录制的浏览器会话，按结束时间计算",
       "debugFiles": "从最后一次上传或使用起计算：仍在符号化错误的文件会被保留"
     },
     "delete": {

@@ -43,7 +43,7 @@ An event that happened during a replay shows a **Replay** section on its page, w
 
 - A segment is refused above 10 MiB compressed or 100 MiB once inflated.
 - Segments are stored compressed with zstd, in the database, like event attachments.
-- Replays follow the project's event retention: one is deleted, with its recording, when it ended before the window. See [storage and retention](/usage/storage).
+- Replays have their own retention period, kept forever until you set one: a replay is deleted, with its recording, once it ended longer ago than that. See [storage and retention](/usage/storage).
 - The IP address follows the project's IP setting, as on events.
 
 Reading replays needs the `replays:read` permission, deleting one `replays:delete`. See [roles](/usage/roles).
