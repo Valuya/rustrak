@@ -13,6 +13,20 @@ use uuid::Uuid;
 use crate::error::{AppError, AppResult};
 use crate::protocol::{clamp, timestamp_from_value};
 
+/// What a list of replays is sorted by.
+#[derive(Debug, Default, Clone, Copy, serde::Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum ReplaySort {
+    /// When it started.
+    #[default]
+    Started,
+    /// How long it ran.
+    Duration,
+    /// How many errors it saw.
+    Errors,
+}
+
 /// How many `urls`, `trace_ids` and `error_ids` a replay keeps, as Relay
 /// truncates them.
 pub const MAX_LIST: usize = 100;

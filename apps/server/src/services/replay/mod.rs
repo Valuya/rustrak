@@ -10,8 +10,8 @@ use uuid::Uuid;
 use crate::db::DbPool;
 use crate::error::{AppError, AppResult};
 use crate::models::replay::{
-    ReplayDetail, ReplayErrorEvent, ReplayEvent, ReplaySegmentInfo, ReplaySummary, ReplayUser,
-    merge_list,
+    ReplayDetail, ReplayErrorEvent, ReplayEvent, ReplaySegmentInfo, ReplaySort, ReplaySummary,
+    ReplayUser, merge_list,
 };
 
 /// What a list of replays is narrowed to.
@@ -23,6 +23,35 @@ pub struct ReplayFilter {
     pub period_hours: Option<i64>,
     /// Only replays during which the SDK saw an error.
     pub with_errors: bool,
+    /// Only replays that visited a URL containing this, case aside.
+    pub url: Option<String>,
+    /// Only replays whose user's id, email or name contains this, case
+    /// aside, or whose IP address is this one.
+    pub user: Option<String>,
+    pub sort: ReplaySort,
+    pub order: crate::pagination::SortOrder,
+}
+
+/// How long a replay ran, as a SQL expression both orders can sort by.
+#[cfg(feature = "postgres")]
+const DURATION: &str = "(r.finished_at - r.started_at)";
+#[cfg(not(feature = "postgres"))]
+const DURATION: &str = "(julianday(r.finished_at) - julianday(r.started_at))";
+
+/// How many errors a replay saw (Relay keeps up to 100 of their ids).
+#[cfg(feature = "postgres")]
+const ERROR_COUNT: &str = "json_array_length(r.error_ids::json)";
+#[cfg(not(feature = "postgres"))]
+const ERROR_COUNT: &str = "json_array_length(r.error_ids)";
+
+impl ReplaySort {
+    fn column(self) -> &'static str {
+        match self {
+            ReplaySort::Started => "r.started_at",
+            ReplaySort::Duration => DURATION,
+            ReplaySort::Errors => ERROR_COUNT,
+        }
+    }
 }
 
 /// A `replays` row.
@@ -253,6 +282,33 @@ impl ReplayService {
             if filter.with_errors {
                 qb.push(" AND r.error_ids <> '[]'");
             }
+            if let Some(url) = crate::db::dialect::like_pattern(filter.url.as_deref()) {
+                qb.push(" AND LOWER(r.urls) LIKE ")
+                    .push_bind(url)
+                    .push(" ESCAPE '\\'");
+            }
+            let user = filter
+                .user
+                .as_deref()
+                .map(str::trim)
+                .filter(|u| !u.is_empty());
+            if let (Some(user), Some(like)) = (user, crate::db::dialect::like_pattern(user)) {
+                qb.push(" AND (");
+                for (i, column) in ["r.user_id", "r.user_email", "r.user_name"]
+                    .iter()
+                    .enumerate()
+                {
+                    if i > 0 {
+                        qb.push(" OR ");
+                    }
+                    qb.push(format!("LOWER({column}) LIKE "))
+                        .push_bind(like.clone())
+                        .push(" ESCAPE '\\'");
+                }
+                qb.push(" OR r.user_ip = ")
+                    .push_bind(user.to_string())
+                    .push(")");
+            }
         };
         let mut count = sqlx::QueryBuilder::<crate::db::Db>::new("SELECT COUNT(*) FROM replays r");
         narrow(&mut count);
@@ -261,10 +317,15 @@ impl ReplayService {
         let mut qb =
             sqlx::QueryBuilder::<crate::db::Db>::new(format!("SELECT {COLUMNS} FROM replays r"));
         narrow(&mut qb);
-        qb.push(" ORDER BY r.started_at DESC, r.id LIMIT ")
-            .push_bind(per_page)
-            .push(" OFFSET ")
-            .push_bind((page - 1).max(0) * per_page);
+        // Ties, and the default, newest first.
+        qb.push(format!(
+            " ORDER BY {} {}, r.started_at DESC, r.id LIMIT ",
+            filter.sort.column(),
+            filter.order.as_str()
+        ))
+        .push_bind(per_page)
+        .push(" OFFSET ")
+        .push_bind((page - 1).max(0) * per_page);
         let rows: Vec<ReplayRow> = qb.build_query_as().fetch_all(pool).await?;
         Ok((rows.into_iter().map(Into::into).collect(), total))
     }

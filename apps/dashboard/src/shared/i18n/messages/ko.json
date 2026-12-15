@@ -1725,10 +1725,30 @@
       "title": "아직 리플레이가 없습니다",
       "description": "브라우저 SDK에 replayIntegration을 추가하고 replaysSessionSampleRate 또는 replaysOnErrorSampleRate를 설정하세요. 녹화가 여기에 표시됩니다."
     },
-    "newer": "최신",
-    "older": "이전",
-    "pageOf": "{page} / {pages} 페이지",
     "withErrors": "오류 있음",
+    "columns": {
+      "replay": "리플레이",
+      "browser": "브라우저",
+      "duration": "길이",
+      "errors": "오류",
+      "size": "크기",
+      "started": "시작"
+    },
+    "fields": {
+      "user": "사용자",
+      "environment": "환경",
+      "release": "릴리스"
+    },
+    "sort": {
+      "shortest": "짧은 순",
+      "longest": "긴 순",
+      "fewest": "오류 적은 순",
+      "most": "오류 많은 순",
+      "oldest": "오래된 순",
+      "newest": "최신 순"
+    },
+    "search": "방문한 URL 검색…",
+    "emptyFiltered": "일치하는 리플레이가 없습니다.",
     "anonymous": "익명",
     "errors": "{count, plural, =0 {오류 없음} other {오류 #개}}",
     "segments": "{count, plural, other {세그먼트 #개}}",

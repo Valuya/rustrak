@@ -1725,10 +1725,30 @@
       "title": "No replays yet",
       "description": "Add replayIntegration to the browser SDK and set replaysSessionSampleRate or replaysOnErrorSampleRate. Recordings show up here."
     },
-    "newer": "Newer",
-    "older": "Older",
-    "pageOf": "Page {page} of {pages}",
     "withErrors": "With errors",
+    "columns": {
+      "replay": "Replay",
+      "browser": "Browser",
+      "duration": "Duration",
+      "errors": "Errors",
+      "size": "Size",
+      "started": "Started"
+    },
+    "fields": {
+      "user": "User",
+      "environment": "Environment",
+      "release": "Release"
+    },
+    "sort": {
+      "shortest": "Shortest first",
+      "longest": "Longest first",
+      "fewest": "Fewest first",
+      "most": "Most first",
+      "oldest": "Oldest first",
+      "newest": "Newest first"
+    },
+    "search": "Search visited URLs…",
+    "emptyFiltered": "No replays match.",
     "anonymous": "Anonymous",
     "errors": "{count, plural, =0 {No errors} =1 {# error} other {# errors}}",
     "segments": "{count, plural, =1 {# segment} other {# segments}}",

@@ -11636,6 +11636,23 @@ export type ReplaysListData = {
          * Only the replays during which the SDK saw an error.
          */
         with_errors?: boolean;
+        /**
+         * Only the replays that visited a URL containing this, case aside.
+         */
+        url?: string | null;
+        /**
+         * Only the replays whose user's id, email or name contains this, case
+         * aside, or whose IP address is this one.
+         */
+        user?: string | null;
+        /**
+         * What a list of replays is sorted by.
+         */
+        sort?: 'started' | 'duration' | 'errors';
+        /**
+         * Sort order direction
+         */
+        order?: 'asc' | 'desc';
     };
     url: '/api/projects/{project_id}/replays';
 };

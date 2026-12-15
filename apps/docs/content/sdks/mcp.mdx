@@ -1,10 +1,10 @@
 ---
-description: "Rustrak's built-in MCP server lets Claude, Cursor, VS Code and other AI assistants read and triage your errors with 94 tools. Nothing to install."
+description: "Rustrak's built-in MCP server lets Claude, Cursor, VS Code and other AI assistants read and triage your errors with 101 tools. Nothing to install."
 ---
 
 # MCP server
 
-Rustrak has a built-in [Model Context Protocol](https://modelcontextprotocol.io) server. Turn it on and Claude, Cursor, VS Code or any other MCP client can read and triage your errors with 94 tools. There is nothing to install: the client connects to your Rustrak instance at `/mcp`.
+Rustrak has a built-in [Model Context Protocol](https://modelcontextprotocol.io) server. Turn it on and Claude, Cursor, VS Code or any other MCP client can read and triage your errors with 101 tools. There is nothing to install: the client connects to your Rustrak instance at `/mcp`.
 
 ```
 ┌─────────────────────┐   Streamable HTTP    ┌─────────────────────┐
@@ -171,6 +171,7 @@ claude mcp add --transport http rustrak https://your-rustrak.example.com/mcp \
 | `delete_monitor` | ⚠️ Delete a monitor and its check-ins |
 | `preview_schedule` | Validate a crontab or interval and list its next runs |
 | `list_uptime_monitors` / `get_uptime_monitor` / `list_uptime_checks` | Uptime monitors and their checks |
+| `list_replays` / `get_replay` | Session replays, filterable by URL, user or errors, and the errors stored from one |
 | `create_uptime_monitor` / `update_uptime_monitor` | Create, reconfigure, disable or enable an uptime monitor |
 | `delete_uptime_monitor` | ⚠️ Delete an uptime monitor and its checks |
 | `get_server_version` | The server's version |

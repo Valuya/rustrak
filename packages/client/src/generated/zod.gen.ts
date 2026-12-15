@@ -5587,7 +5587,15 @@ export const zReplaysListQuery = z.object({
     environment: z.nullish(z.string()),
     release: z.nullish(z.string()),
     period: z.nullish(z.string()),
-    with_errors: z.optional(z.boolean())
+    with_errors: z.optional(z.boolean()),
+    url: z.nullish(z.string()),
+    user: z.nullish(z.string()),
+    sort: z.optional(z.enum([
+        'started',
+        'duration',
+        'errors'
+    ])),
+    order: z.optional(z.enum(['asc', 'desc']))
 });
 
 /**

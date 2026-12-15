@@ -57,6 +57,8 @@ struct Segment {
     at: f64,
     error_ids: Vec<String>,
     replay_type: &'static str,
+    url: &'static str,
+    user: Value,
 }
 
 impl Segment {
@@ -69,6 +71,8 @@ impl Segment {
             at: start + 5.0 * f64::from(segment_id + 1),
             error_ids: vec![],
             replay_type: "session",
+            url: "https://app.test/cart",
+            user: json!({"id": "42", "ip_address": "{{auto}}"}),
         }
     }
 
@@ -83,13 +87,13 @@ impl Segment {
             "segment_id": self.segment_id,
             "replay_start_timestamp": self.start,
             "timestamp": self.at,
-            "urls": ["https://app.test/cart"],
+            "urls": [self.url],
             "error_ids": self.error_ids,
             "trace_ids": ["905aef2282af5fe2ab2c93aa7a340521"],
             "platform": "javascript",
             "environment": "production",
             "release": "shop@1.2.3",
-            "user": {"id": "42", "ip_address": "{{auto}}"},
+            "user": self.user,
             "contexts": {"browser": {"name": "Firefox", "version": "133.0"}, "os": {"name": "Linux"}},
             "sdk": {"name": "sentry.javascript.react", "version": "10.30.0"},
         })
@@ -453,4 +457,87 @@ async fn a_cleanup_deletes_replays_that_ended_before_its_window() {
         .unwrap();
     assert_eq!(left, vec![recent]);
     assert_eq!(count(&db, "replay_segments").await, 1);
+}
+
+/// The ids of a replay list, in the order it came.
+async fn listed<S>(app: &S, project: &Project, query: &str) -> Vec<Uuid>
+where
+    S: Service<actix_http::Request, Response = ServiceResponse, Error = actix_web::Error>,
+{
+    let (status, list) = get(app, project, &format!("/replays?{query}")).await;
+    assert_eq!(status, 200, "{list}");
+    list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["id"].as_str().unwrap().parse().unwrap())
+        .collect()
+}
+
+#[actix_web::test]
+async fn replays_filter_by_url_and_user_and_sort_by_duration_and_errors() {
+    let db = TestDb::new().await;
+    let project = project(&db, "Shop").await;
+    let app = crate::common::app(&db.pool).await;
+    let error = || Uuid::new_v4().simple().to_string();
+    let (long, short, middle) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+
+    // Started first, ran 15 s, no errors, user 42 on /cart.
+    for segment in 0..3 {
+        send(
+            &app,
+            &project,
+            Segment::new(long, segment, START).envelope(),
+        )
+        .await;
+    }
+    // Started second, ran 5 s, two errors, Ada on /checkout.
+    let mut s = Segment::new(short, 0, START + 100.0);
+    s.error_ids = vec![error(), error()];
+    s.url = "https://app.test/Checkout?step=2";
+    s.user = json!({"id": "a1", "email": "ada@example.com", "ip_address": "203.0.113.9"});
+    send(&app, &project, s.envelope()).await;
+    // Started last, ran 10 s, one error (seen by both segments).
+    let seen = error();
+    for segment in 0..2 {
+        let mut s = Segment::new(middle, segment, START + 200.0);
+        s.error_ids = vec![seen.clone()];
+        s.user = json!({"id": "7", "username": "grace"});
+        send(&app, &project, s.envelope()).await;
+    }
+
+    assert_eq!(listed(&app, &project, "").await, [middle, short, long]);
+    assert_eq!(
+        listed(&app, &project, "order=asc").await,
+        [long, short, middle]
+    );
+    assert_eq!(
+        listed(&app, &project, "sort=duration").await,
+        [long, middle, short]
+    );
+    assert_eq!(
+        listed(&app, &project, "sort=duration&order=asc").await,
+        [short, middle, long]
+    );
+    assert_eq!(
+        listed(&app, &project, "sort=errors").await,
+        [short, middle, long]
+    );
+    assert_eq!(
+        listed(&app, &project, "sort=errors&order=asc").await,
+        [long, middle, short]
+    );
+
+    // A visited URL, case aside; its own % and _ are literal.
+    assert_eq!(listed(&app, &project, "url=checkout").await, [short]);
+    assert!(listed(&app, &project, "url=%25").await.is_empty());
+    // A user's id, email or name, case aside, or their exact address.
+    assert_eq!(listed(&app, &project, "user=ADA%40").await, [short]);
+    assert_eq!(listed(&app, &project, "user=Grace").await, [middle]);
+    assert_eq!(listed(&app, &project, "user=42").await, [long]);
+    assert_eq!(listed(&app, &project, "user=203.0.113.9").await, [short]);
+    assert!(listed(&app, &project, "user=203.0.113").await.is_empty());
+    // An unknown sort is refused, not ignored.
+    let (status, _) = get(&app, &project, "/replays?sort=size").await;
+    assert_eq!(status, 400);
 }
