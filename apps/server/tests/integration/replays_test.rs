@@ -624,3 +624,183 @@ async fn replays_filter_by_url_and_user_and_sort_by_duration_and_errors() {
     let (status, _) = get(&app, &project, "/replays?sort=size").await;
     assert_eq!(status, 400);
 }
+
+/// A MessagePack map as the Android SDK writes it: str8 keys, bin32 values.
+fn msgpack(parts: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut out = vec![0x80 | parts.len() as u8];
+    for (key, value) in parts {
+        out.push(0xd9);
+        out.push(key.len() as u8);
+        out.extend(key.as_bytes());
+        out.push(0xc6);
+        out.extend((value.len() as u32).to_be_bytes());
+        out.extend(*value);
+    }
+    out
+}
+
+/// A fake mp4: its `ftyp` box, then a body.
+const VIDEO: &[u8] = b"\0\0\0\x18ftypmp42\0\0\0\0mp42isomvideo-bytes-of-segment";
+
+/// What a mobile SDK sends for one segment: one `replay_video` item.
+fn video_envelope(replay_id: Uuid, segment_id: u16, video: &[u8]) -> Vec<u8> {
+    let id = replay_id.simple().to_string();
+    let at = START + 5.0 * f64::from(segment_id + 1);
+    let event = json!({
+        "type": "replay_event",
+        "replay_id": id,
+        "event_id": id,
+        "replay_type": "session",
+        "segment_id": segment_id,
+        "replay_start_timestamp": START,
+        "timestamp": at,
+        "urls": [],
+        "error_ids": [],
+        "trace_ids": [],
+        "platform": "android",
+        "environment": "production",
+        "release": "io.app@2.0.0+20",
+        "user": {"id": "7"},
+        "contexts": {"os": {"name": "Android", "version": "15"}, "device": {"model": "Pixel 9"}},
+        "sdk": {"name": "sentry.java.android", "version": "8.20.0"},
+    })
+    .to_string();
+    let recording = format!(
+        "{{\"segment_id\":{segment_id}}}\n{}",
+        json!([
+            {"type": 4, "timestamp": (at * 1000.0) as i64, "data": {"href": "", "height": 2400, "width": 1080}},
+            {"type": 5, "timestamp": (at * 1000.0) as i64, "data": {"tag": "video", "payload": {
+                "segmentId": segment_id, "size": video.len(), "duration": 5000, "encoding": "h264",
+                "container": "mp4", "height": 2400, "width": 1080, "frameCount": 5, "frameRate": 1,
+                "frameRateType": "constant", "left": 0, "top": 0}}},
+            {"type": 5, "timestamp": (at * 1000.0) as i64, "data": {"tag": "breadcrumb", "payload": {"category": "ui.tap", "message": "card 4111 1111 1111 1111"}}}
+        ])
+    );
+    let item = msgpack(&[
+        ("replay_event", event.as_bytes()),
+        ("replay_recording", recording.as_bytes()),
+        ("replay_video", video),
+    ]);
+    let mut out = format!(
+        "{{\"event_id\":\"{id}\",\"sent_at\":\"{}\"}}\n",
+        chrono::Utc::now().to_rfc3339()
+    )
+    .into_bytes();
+    out.extend(format!("{{\"type\":\"replay_video\",\"length\":{}}}\n", item.len()).bytes());
+    out.extend(item);
+    out.push(b'\n');
+    out
+}
+
+async fn video<S>(
+    app: &S,
+    project: &Project,
+    path: &str,
+    range: Option<&str>,
+) -> (u16, Vec<(String, String)>, Vec<u8>)
+where
+    S: Service<actix_http::Request, Response = ServiceResponse, Error = actix_web::Error>,
+{
+    let mut req = test::TestRequest::get()
+        .uri(&format!("/api/projects/{}{path}", project.id))
+        .insert_header(("Authorization", format!("Bearer {}", project.token)));
+    if let Some(range) = range {
+        req = req.insert_header(("Range", range));
+    }
+    let resp = test::call_service(app, req.to_request()).await;
+    let status = resp.status().as_u16();
+    let headers = resp
+        .headers()
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_string()))
+        .collect();
+    (status, headers, test::read_body(resp).await.to_vec())
+}
+
+fn header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
+    headers
+        .iter()
+        .find(|(k, _)| k == name)
+        .map(|(_, v)| v.as_str())
+}
+
+#[actix_web::test]
+async fn a_mobile_replay_keeps_each_segments_video() {
+    let db = TestDb::new().await;
+    let project = project(&db, "App").await;
+    let app = crate::common::app(&db.pool).await;
+    let replay_id = Uuid::new_v4();
+    send(
+        &app,
+        &project,
+        video_envelope(replay_id, 1, b"second segment"),
+    )
+    .await;
+    send(&app, &project, video_envelope(replay_id, 0, VIDEO)).await;
+    // A retry changes nothing.
+    send(&app, &project, video_envelope(replay_id, 0, VIDEO)).await;
+
+    let (status, detail) = get(&app, &project, &format!("/replays/{replay_id}")).await;
+    assert_eq!(status, 200, "{detail}");
+    assert_eq!(detail["platform"], "android");
+    assert_eq!(detail["os_name"], "Android");
+    assert_eq!(detail["segment_count"], 2);
+    let segments = detail["segments"].as_array().unwrap();
+    assert_eq!(segments[0]["video_size"], VIDEO.len());
+    assert_eq!(segments[1]["video_size"], "second segment".len());
+    let sizes: i64 = segments.iter().map(|s| s["size"].as_i64().unwrap()).sum();
+    assert_eq!(detail["size"], sizes, "the replay's size counts the videos");
+    assert!(segments[0]["size"].as_i64().unwrap() > VIDEO.len() as i64);
+
+    let path = format!("/replays/{replay_id}/segments/0/video");
+    let (status, headers, body) = video(&app, &project, &path, None).await;
+    assert_eq!(status, 200);
+    assert_eq!(body, VIDEO);
+    assert_eq!(header(&headers, "content-type"), Some("video/mp4"));
+    assert_eq!(header(&headers, "accept-ranges"), Some("bytes"));
+
+    let (status, headers, body) = video(&app, &project, &path, Some("bytes=4-11")).await;
+    assert_eq!(status, 206);
+    assert_eq!(body, b"ftypmp42");
+    let range = format!("bytes 4-11/{}", VIDEO.len());
+    assert_eq!(header(&headers, "content-range"), Some(range.as_str()));
+    let (status, _, _) = video(&app, &project, &path, Some("bytes=999-")).await;
+    assert_eq!(status, 416);
+
+    // The recording is the rrweb events, with the video's own custom event,
+    // scrubbed like a web one.
+    let (status, events) = get(&app, &project, &format!("/replays/{replay_id}/segments/0")).await;
+    assert_eq!(status, 200);
+    assert_eq!(events[1]["data"]["tag"], "video");
+    assert_eq!(events[2]["data"]["payload"]["message"], "card [Filtered]");
+
+    // A web segment has no video.
+    let web = Uuid::new_v4();
+    send(&app, &project, Segment::new(web, 0, START).envelope()).await;
+    let (_, detail) = get(&app, &project, &format!("/replays/{web}")).await;
+    assert_eq!(detail["segments"][0]["video_size"], Value::Null);
+    let (status, _, _) = video(
+        &app,
+        &project,
+        &format!("/replays/{web}/segments/0/video"),
+        None,
+    )
+    .await;
+    assert_eq!(status, 404);
+}
+
+#[actix_web::test]
+async fn a_broken_video_item_is_dropped_and_its_siblings_kept() {
+    let db = TestDb::new().await;
+    let project = project(&db, "App").await;
+    let app = crate::common::app(&db.pool).await;
+    let replay_id = Uuid::new_v4();
+    // An empty video, as Relay refuses it.
+    send(&app, &project, video_envelope(replay_id, 0, b"")).await;
+    assert_eq!(count(&db, "replays").await, 0);
+    // Not MessagePack at all.
+    let mut envelope = format!("{{\"event_id\":\"{}\"}}\n", replay_id.simple()).into_bytes();
+    envelope.extend(b"{\"type\":\"replay_video\",\"length\":4}\nnope\n");
+    send(&app, &project, envelope).await;
+    assert_eq!(count(&db, "replays").await, 0);
+}

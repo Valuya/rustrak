@@ -1779,7 +1779,13 @@
     "errorsNotStored": "{count, plural, =1 {# eroare raportată de SDK nu este stocată aici.} other {# erori raportate de SDK nu sunt stocate aici.}}",
     "noErrors": "Nicio eroare în timpul acestui replay.",
     "pages": "Pagini vizitate",
-    "watchEventReplay": "Vedeți replay-ul acestui eveniment"
+    "watchEventReplay": "Vedeți replay-ul acestui eveniment",
+    "video": {
+      "segment": "Segmentul {current} din {total}",
+      "previous": "Segmentul anterior",
+      "next": "Segmentul următor",
+      "failed": "Videoclipul acestui segment nu a putut fi redat."
+    }
   },
   "transactions": {
     "measurements": {

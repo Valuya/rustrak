@@ -1779,7 +1779,13 @@
     "errorsNotStored": "{count, plural, other {SDK 报告的 # 个错误未存储在此。}}",
     "noErrors": "此回放期间没有错误。",
     "pages": "访问的页面",
-    "watchEventReplay": "观看此事件的回放"
+    "watchEventReplay": "观看此事件的回放",
+    "video": {
+      "segment": "第 {current} 段，共 {total} 段",
+      "previous": "上一段",
+      "next": "下一段",
+      "failed": "无法播放此片段的视频。"
+    }
   },
   "transactions": {
     "measurements": {

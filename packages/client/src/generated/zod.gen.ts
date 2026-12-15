@@ -1940,7 +1940,8 @@ export const zReplaySegmentInfo = z.object({
     raw_size: z.int(),
     segment_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
     size: z.int(),
-    timestamp: z.iso.datetime({ offset: true })
+    timestamp: z.iso.datetime({ offset: true }),
+    video_size: z.nullable(z.int())
 });
 
 /**
@@ -1991,6 +1992,12 @@ export const zReplayDetail = z.intersection(zReplaySummary, z.object({
     events: z.array(zReplayErrorEvent),
     segments: z.array(zReplaySegmentInfo)
 }));
+
+/**
+ * A segment's video. Untyped in the spec, as attachments are: the client
+ * validates bodies with zod, which has no type for a binary one.
+ */
+export const zReplayVideo = z.unknown();
 
 export const zRepoCommit = z.object({
     author_login: z.nullable(z.string()),
@@ -5665,6 +5672,17 @@ export const zReplaysGetSegmentPath = z.object({
  * The segment's rrweb events
  */
 export const zReplaysGetSegmentResponse = zReplayRecording;
+
+export const zReplaysGetSegmentVideoPath = z.object({
+    project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    replay_id: z.uuid(),
+    segment_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }))
+});
+
+/**
+ * The segment's video, as the mobile SDK recorded it
+ */
+export const zReplaysGetSegmentVideoResponse = zReplayVideo;
 
 export const zSessionsGetStatsPath = z.object({
     project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }))
