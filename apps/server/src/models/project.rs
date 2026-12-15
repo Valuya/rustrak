@@ -253,6 +253,9 @@ pub struct Project {
     /// Whether the client's IP address is left out of what is stored
     /// (Sentry's `sentry:scrub_ip_address`).
     pub scrub_ip_addresses: bool,
+    /// Whether session replay recordings are scrubbed of sensitive values
+    /// as they are stored (Relay's recording scrubber).
+    pub scrub_replays: bool,
 }
 
 /// The longest auto-resolve age, in hours: Sentry's settings slider stops at
@@ -332,6 +335,12 @@ pub struct UpdateProject {
     /// from and the IP fields of its payload (Sentry's "Prevent Storing of
     /// IP Addresses"). Applies to what arrives from then on.
     pub scrub_ip_addresses: Option<bool>,
+    /// Scrubs session replay recordings as they are stored: card numbers,
+    /// private keys, passwords in URLs, bearer tokens, social security
+    /// numbers, values under keys that name a secret, and IP addresses when
+    /// those are not stored either. On by default. Applies to what arrives
+    /// from then on.
+    pub scrub_replays: Option<bool>,
 }
 
 /// Keeps a missing key (`None`) apart from an explicit `null` (`Some(None)`),
@@ -400,6 +409,8 @@ pub struct ProjectResponse {
     pub forward_enabled: bool,
     /// Whether the client's IP address is left out of what is stored.
     pub scrub_ip_addresses: bool,
+    /// Whether session replay recordings are scrubbed as they are stored.
+    pub scrub_replays: bool,
 }
 
 impl Project {
@@ -439,6 +450,7 @@ impl Project {
             forward_dsn: self.forward_dsn.clone(),
             forward_enabled: self.forward_enabled,
             scrub_ip_addresses: self.scrub_ip_addresses,
+            scrub_replays: self.scrub_replays,
             stats: None,
         }
     }
@@ -485,6 +497,7 @@ mod tests {
             forward_dsn: None,
             forward_enabled: true,
             scrub_ip_addresses: false,
+            scrub_replays: true,
         }
     }
 

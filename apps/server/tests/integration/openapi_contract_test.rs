@@ -288,6 +288,7 @@ async fn seed(db: &TestDb) -> (Seed, String) {
     .unwrap();
     let recording = rustrak::services::replay::store::transcode(
         b"{\"segment_id\":0}\n[{\"type\":4,\"data\":{\"href\":\"https://a.test/\"},\"timestamp\":1}]",
+        None,
     )
     .unwrap();
     rustrak::services::replay::ReplayService::ingest(

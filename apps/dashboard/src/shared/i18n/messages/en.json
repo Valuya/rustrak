@@ -1043,7 +1043,13 @@
       "description": "Events, transactions, logs, spans and metrics are stored without the address they came from or the IP address fields the SDK sends. Applies to what arrives from now on.",
       "enabled": "IP addresses are no longer stored",
       "disabled": "Turned off for this project",
-      "saveFailed": "Could not save the privacy setting"
+      "saveFailed": "Could not save the privacy setting",
+      "replays": {
+        "label": "Scrub session replays",
+        "description": "Recordings are stored with card numbers, private keys, passwords in URLs, bearer tokens, social security numbers and values of fields named like a secret replaced with [Filtered], and IP addresses too when the setting above is on. The same goes for the replay's visited URLs. Applies to what arrives from now on.",
+        "enabled": "Session replays are scrubbed",
+        "disabled": "Session replays are stored as sent"
+      }
     }
   },
   "alerts": {

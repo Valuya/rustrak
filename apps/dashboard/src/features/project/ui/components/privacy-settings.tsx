@@ -7,9 +7,12 @@ import { projectMutations } from '@/features/project/api/mutations';
 import { useTranslations } from '@/shared/i18n/use-translations';
 import { useToastFailure } from '@/shared/ui/hooks/use-toast-failure';
 
+type Field = 'scrub_ip_addresses' | 'scrub_replays';
+
 /**
- * Sentry's "Prevent Storing of IP Addresses": the project stores neither the
- * address an event came from nor the IP fields its SDK sends. Saved on
+ * What the project keeps out of what it stores: Sentry's "Prevent Storing of
+ * IP Addresses" (neither the address an event came from nor the IP fields its
+ * SDK sends), and the scrubbing of session replay recordings. Saved on
  * switching, like every other switch in settings.
  */
 export function PrivacySettings({
@@ -21,6 +24,49 @@ export function PrivacySettings({
   readOnly?: boolean;
 }) {
   const t = useTranslations('projects.privacy');
+  return (
+    <SettingSection title={t('title')}>
+      <PrivacySwitch
+        project={project}
+        field="scrub_ip_addresses"
+        readOnly={readOnly}
+        title={t('label')}
+        description={t('description')}
+        enabled={t('enabled')}
+        disabled={t('disabled')}
+      />
+      <PrivacySwitch
+        project={project}
+        field="scrub_replays"
+        readOnly={readOnly}
+        title={t('replays.label')}
+        description={t('replays.description')}
+        enabled={t('replays.enabled')}
+        disabled={t('replays.disabled')}
+      />
+    </SettingSection>
+  );
+}
+
+function PrivacySwitch({
+  project,
+  field,
+  readOnly,
+  title,
+  description,
+  enabled,
+  disabled,
+}: {
+  project: ProjectResponse;
+  field: Field;
+  readOnly: boolean;
+  title: string;
+  description: string;
+  /** The toasts once saved, on and off. */
+  enabled: string;
+  disabled: string;
+}) {
+  const t = useTranslations('projects.privacy');
   const toastFailure = useToastFailure();
   const id = useId();
   const update = useMutation(projectMutations.update(project.id));
@@ -30,9 +76,9 @@ export function PrivacySettings({
   const toggle = (next: boolean) => {
     setPending(next);
     update.mutate(
-      { scrub_ip_addresses: next },
+      { [field]: next },
       {
-        onSuccess: () => toast.success(next ? t('enabled') : t('disabled')),
+        onSuccess: () => toast.success(next ? enabled : disabled),
         onError: (error) => toastFailure(t('saveFailed'), error),
         onSettled: () => setPending(null),
       },
@@ -40,21 +86,15 @@ export function PrivacySettings({
   };
 
   return (
-    <SettingSection title={t('title')}>
-      <SettingRow
-        title={t('label')}
-        description={t('description')}
-        htmlFor={id}
-      >
-        <div className="flex justify-end">
-          <Switch
-            id={id}
-            checked={pending ?? project.scrub_ip_addresses}
-            disabled={readOnly || update.isPending}
-            onCheckedChange={toggle}
-          />
-        </div>
-      </SettingRow>
-    </SettingSection>
+    <SettingRow title={title} description={description} htmlFor={id}>
+      <div className="flex justify-end">
+        <Switch
+          id={id}
+          checked={pending ?? project[field]}
+          disabled={readOnly || update.isPending}
+          onCheckedChange={toggle}
+        />
+      </div>
+    </SettingRow>
   );
 }

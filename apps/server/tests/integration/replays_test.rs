@@ -59,6 +59,8 @@ struct Segment {
     replay_type: &'static str,
     url: &'static str,
     user: Value,
+    /// The rrweb events to send instead of [`rrweb`]'s.
+    events: Option<Vec<u8>>,
 }
 
 impl Segment {
@@ -73,6 +75,7 @@ impl Segment {
             replay_type: "session",
             url: "https://app.test/cart",
             user: json!({"id": "42", "ip_address": "{{auto}}"}),
+            events: None,
         }
     }
 
@@ -103,7 +106,11 @@ impl Segment {
             self.header_segment_id.unwrap_or(self.segment_id)
         )
         .into_bytes();
-        recording.extend(zlib(&rrweb(self.segment_id, (self.at * 1000.0) as i64)));
+        let events = self
+            .events
+            .clone()
+            .unwrap_or_else(|| rrweb(self.segment_id, (self.at * 1000.0) as i64));
+        recording.extend(zlib(&events));
         let mut out = format!(
             "{{\"event_id\":\"{id}\",\"sent_at\":\"{}\"}}\n",
             chrono::Utc::now().to_rfc3339()
@@ -328,6 +335,82 @@ async fn a_project_that_stores_no_address_keeps_none_for_its_replays() {
     let (_, detail) = get(&app, &project, &format!("/replays/{replay_id}")).await;
     assert_eq!(detail["user"]["ip_address"], Value::Null, "{detail}");
     assert_eq!(detail["user"]["id"], "42");
+}
+
+/// A page a user typed secrets into: a card number in a text node, a token
+/// in an attribute, a password in a fetched URL, an address in a message.
+fn secrets() -> Value {
+    json!([
+        {"type": 2, "data": {"node": {"type": 0, "id": 1, "childNodes": [
+            {"type": 2, "id": 2, "tagName": "input", "attributes": {"data-auth-token": "abc123", "placeholder": "Card"}, "childNodes": []},
+            {"type": 3, "id": 3, "textContent": "Paid with 4111 1111 1111 1111"}
+        ]}, "initialOffset": {"left": 0, "top": 0}}, "timestamp": 1_765_000_005_000_i64},
+        {"type": 5, "data": {"tag": "performanceSpan", "payload": {"op": "resource.fetch", "description": "https://ada:hunter2@api.app.test/orders", "data": {"from": "198.51.100.4"}}}, "timestamp": 1_765_000_005_100_i64}
+    ])
+}
+
+async fn stored_events<S>(app: &S, project: &Project, secret_url: bool) -> (Value, Value)
+where
+    S: Service<actix_http::Request, Response = ServiceResponse, Error = actix_web::Error>,
+{
+    let replay_id = Uuid::new_v4();
+    let mut segment = Segment::new(replay_id, 0, START);
+    segment.events = Some(serde_json::to_vec(&secrets()).unwrap());
+    if secret_url {
+        segment.url = "https://ada:hunter2@app.test/cart";
+    }
+    send(app, project, segment.envelope()).await;
+    let (_, detail) = get(app, project, &format!("/replays/{replay_id}")).await;
+    let (status, events) = get(app, project, &format!("/replays/{replay_id}/segments/0")).await;
+    assert_eq!(status, 200, "{events}");
+    (detail, events)
+}
+
+#[actix_web::test]
+async fn a_recording_is_stored_scrubbed_unless_the_project_turns_it_off() {
+    let db = TestDb::new().await;
+    let project = project(&db, "Shop").await;
+    let app = crate::common::app(&db.pool).await;
+    let (status, settings) = get(&app, &project, "").await;
+    assert_eq!(status, 200);
+    assert_eq!(settings["scrub_replays"], true, "on by default");
+
+    let (detail, events) = stored_events(&app, &project, true).await;
+    let page = &events[0]["data"]["node"]["childNodes"];
+    assert_eq!(page[0]["attributes"]["data-auth-token"], "[Filtered]");
+    assert_eq!(page[0]["attributes"]["placeholder"], "Card");
+    assert_eq!(page[1]["textContent"], "Paid with [Filtered]");
+    let fetch = &events[1]["data"]["payload"];
+    assert_eq!(
+        fetch["description"],
+        "https://[Filtered]@api.app.test/orders"
+    );
+    assert_eq!(
+        fetch["data"]["from"], "198.51.100.4",
+        "addresses go only when the project stores none"
+    );
+    assert_eq!(detail["urls"], json!(["https://[Filtered]@app.test/cart"]));
+    assert_eq!(detail["user"]["id"], "42", "who the user is stays");
+
+    let req = test::TestRequest::patch()
+        .uri(&format!("/api/projects/{}", project.id))
+        .insert_header(("Authorization", format!("Bearer {}", project.token)))
+        .set_json(json!({"scrub_ip_addresses": true}))
+        .to_request();
+    assert_eq!(test::call_service(&app, req).await.status(), 200);
+    let (_, events) = stored_events(&app, &project, false).await;
+    assert_eq!(events[1]["data"]["payload"]["data"]["from"], "[Filtered]");
+
+    let req = test::TestRequest::patch()
+        .uri(&format!("/api/projects/{}", project.id))
+        .insert_header(("Authorization", format!("Bearer {}", project.token)))
+        .set_json(json!({"scrub_replays": false}))
+        .to_request();
+    let response = test::call_service(&app, req).await;
+    assert_eq!(response.status(), 200);
+    let (detail, events) = stored_events(&app, &project, true).await;
+    assert_eq!(events, secrets(), "stored as sent");
+    assert_eq!(detail["urls"], json!(["https://ada:hunter2@app.test/cart"]));
 }
 
 #[actix_web::test]
