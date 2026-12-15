@@ -1,8 +1,9 @@
 //! Alert delivery, one dispatcher per provider (Webhook, Custom Webhook,
-//! Email, Slack).
+//! Email, Slack, Google Chat).
 
 pub mod custom_webhook;
 pub mod email;
+pub mod google_chat;
 pub mod json_template;
 pub mod slack;
 pub mod webhook;
@@ -15,6 +16,7 @@ use crate::models::{AlertIntegration, AlertPayload, ProviderType};
 
 pub use custom_webhook::CustomWebhookNotifier;
 pub use email::EmailNotifier;
+pub use google_chat::GoogleChatNotifier;
 pub use slack::SlackNotifier;
 pub use webhook::WebhookNotifier;
 
@@ -263,6 +265,7 @@ pub fn create_dispatcher(
         ProviderType::CustomWebhook => Box::new(CustomWebhookNotifier::new()),
         ProviderType::Email => Box::new(EmailNotifier::new(smtp.clone())),
         ProviderType::Slack => Box::new(SlackNotifier::new()),
+        ProviderType::GoogleChat => Box::new(GoogleChatNotifier::new()),
     }
 }
 
