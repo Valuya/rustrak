@@ -416,7 +416,7 @@ async fn a_viewer_watches_replays_but_cannot_delete_them() {
 }
 
 #[actix_web::test]
-async fn retention_deletes_replays_that_ended_before_the_events_window() {
+async fn a_cleanup_deletes_replays_that_ended_before_its_window() {
     use rustrak::models::storage::CleanupFilter;
     use rustrak::services::storage::StorageService;
     let db = TestDb::new().await;
@@ -434,12 +434,12 @@ async fn retention_deletes_replays_that_ended_before_the_events_window() {
     )
     .await;
 
-    // A transaction-only purge leaves them.
-    let transactions = CleanupFilter {
-        include_events: false,
+    // Replays are their own kind: a purge that leaves them out leaves them.
+    let without = CleanupFilter {
+        include_replays: false,
         ..CleanupFilter::all()
     };
-    StorageService::execute_cleanup(&db.pool, 30, Some(project.id), transactions)
+    StorageService::execute_cleanup(&db.pool, 30, Some(project.id), without)
         .await
         .unwrap();
     assert_eq!(count(&db, "replays").await, 2);

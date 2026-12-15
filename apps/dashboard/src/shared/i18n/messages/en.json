@@ -2011,6 +2011,7 @@
       "metrics": "Metrics",
       "uptime": "Uptime checks",
       "crons": "Cron check-ins",
+      "replays": "Session replays",
       "sourceMaps": "Source maps",
       "debugFiles": "Source maps and debug files"
     },
@@ -2113,6 +2114,7 @@
       "metrics": "{count, plural, =1 {# metric} other {# metrics}}",
       "uptimeChecks": "{count, plural, =1 {# uptime check} other {# uptime checks}}",
       "cronCheckIns": "{count, plural, =1 {# cron check-in} other {# cron check-ins}}",
+      "replays": "{count, plural, =1 {# session replay} other {# session replays}}",
       "emptyIssues": "{count, plural, =1 {# empty issue} other {# empty issues}}",
       "sourceMaps": "{count, plural, =1 {# unused source map} other {# unused source maps}}",
       "pluginRows": "{count, plural, =1 {# plugin row} other {# plugin rows}}",
@@ -2126,6 +2128,7 @@
       "metrics": "Counters, gauges and distributions",
       "uptime": "Requests to your monitored URLs",
       "crons": "Runs your scheduled jobs reported",
+      "replays": "Recorded browser sessions, by when they ended",
       "debugFiles": "Counted from their last upload or use: one still symbolicating errors is kept"
     },
     "delete": {

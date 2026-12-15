@@ -2011,6 +2011,7 @@
       "metrics": "메트릭",
       "uptime": "업타임 검사",
       "crons": "크론 체크인",
+      "replays": "세션 리플레이",
       "sourceMaps": "소스맵",
       "debugFiles": "소스 맵과 디버그 파일"
     },
@@ -2113,6 +2114,7 @@
       "metrics": "메트릭 {count, number}개",
       "uptimeChecks": "업타임 검사 {count, number}건",
       "cronCheckIns": "크론 체크인 {count, number}건",
+      "replays": "{count, plural, other {세션 리플레이 #개}}",
       "emptyIssues": "빈 이슈 {count, number}개",
       "sourceMaps": "사용하지 않는 소스맵 {count, number}개",
       "pluginRows": "플러그인 행 {count, number}개",
@@ -2126,6 +2128,7 @@
       "metrics": "카운터, 게이지, 분포",
       "uptime": "모니터링하는 URL로 보낸 요청",
       "crons": "예약 작업이 보고한 실행",
+      "replays": "녹화된 브라우저 세션, 끝난 시점 기준",
       "debugFiles": "마지막 업로드 또는 사용 시점부터 계산합니다. 아직 오류를 심볼화하는 파일은 유지됩니다"
     },
     "delete": {

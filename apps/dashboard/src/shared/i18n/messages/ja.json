@@ -2011,6 +2011,7 @@
       "metrics": "メトリクス",
       "uptime": "稼働チェック",
       "crons": "Cron チェックイン",
+      "replays": "セッションリプレイ",
       "sourceMaps": "ソースマップ",
       "debugFiles": "ソースマップとデバッグファイル"
     },
@@ -2113,6 +2114,7 @@
       "metrics": "{count, plural, other {# 件のメトリクス}}",
       "uptimeChecks": "{count, plural, other {# 件の稼働チェック}}",
       "cronCheckIns": "{count, plural, other {# 件の cron チェックイン}}",
+      "replays": "{count, plural, other {# 件のセッションリプレイ}}",
       "emptyIssues": "{count} 件の空のイシュー",
       "sourceMaps": "{count} 件の未使用のソースマップ",
       "pluginRows": "{count} 行のプラグインデータ",
@@ -2126,6 +2128,7 @@
       "metrics": "カウンター、ゲージ、分布",
       "uptime": "監視対象 URL へのリクエスト",
       "crons": "スケジュールジョブが報告した実行",
+      "replays": "記録したブラウザセッション（終了時刻で判定）",
       "debugFiles": "最後のアップロードまたは使用から数えます。エラーのシンボル化に使われているものは保持されます"
     },
     "delete": {

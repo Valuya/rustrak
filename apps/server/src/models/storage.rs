@@ -39,6 +39,10 @@ pub struct CleanupRequest {
     /// as `include_uptime` does.
     #[serde(default)]
     pub include_crons: Option<bool>,
+    /// Whether to purge session replays with their recordings. Left out, it
+    /// follows the other flags as `include_uptime` does.
+    #[serde(default)]
+    pub include_replays: Option<bool>,
     /// Whether to delete source maps and debug files not uploaded or used
     /// within the window, as the scheduled cleanup does. Left out, they
     /// stay: only a caller that names them deletes them.
@@ -75,6 +79,7 @@ impl CleanupRequest {
             include_metrics: self.include_metrics.unwrap_or(everything),
             include_uptime: self.include_uptime.unwrap_or(everything),
             include_crons: self.include_crons.unwrap_or(everything),
+            include_replays: self.include_replays.unwrap_or(everything),
             include_debug_files: self.include_debug_files,
         }
     }
@@ -107,6 +112,8 @@ pub struct CleanupFilter {
     pub include_metrics: bool,
     pub include_uptime: bool,
     pub include_crons: bool,
+    /// Session replays, by when they ended, with their recordings.
+    pub include_replays: bool,
     /// Source maps, native debug files and ProGuard mappings not used
     /// within the window.
     pub include_debug_files: bool,
@@ -122,6 +129,7 @@ impl CleanupFilter {
             include_metrics: true,
             include_uptime: true,
             include_crons: true,
+            include_replays: true,
             include_debug_files: true,
         }
     }
@@ -144,6 +152,9 @@ pub struct StorageSummary {
     pub metrics_count: i64,
     pub uptime_checks_count: i64,
     pub cron_checkins_count: i64,
+    /// Missing from clients from before replays.
+    #[serde(default)]
+    pub replays_count: i64,
     /// Exact source-map weight + file count.
     pub source_maps: SourceMapStorage,
 }
@@ -188,10 +199,15 @@ pub struct CleanupCounts {
     #[serde(default)]
     #[cfg_attr(feature = "openapi", schema(required))]
     pub debug_files_bytes: i64,
+    /// Session replays deleted, with their recordings.
+    #[serde(default)]
+    #[cfg_attr(feature = "openapi", schema(required))]
+    pub replays: i64,
 }
 
 impl std::ops::AddAssign for CleanupCounts {
     fn add_assign(&mut self, other: Self) {
+        self.replays += other.replays;
         self.cron_checkins += other.cron_checkins;
         self.debug_files += other.debug_files;
         self.debug_files_bytes += other.debug_files_bytes;
@@ -338,7 +354,7 @@ pub struct SourceMapGcResult {
 ///
 /// Counts are exact. `estimated_bytes` estimates the JSON payload length this
 /// project holds across events, transactions, spans, logs, metrics, uptime
-/// checks and cron check-ins: a sample of its newest rows per table (spans, which have no
+/// checks, cron check-ins and replays (exact: each replay holds its size): a sample of its newest rows per table (spans, which have no
 /// ingest time, are sampled in no particular order), scaled by the row count.
 /// It is exact for a project with no more rows than the sample.
 #[derive(Debug, Default, Serialize, PartialEq)]
@@ -353,8 +369,9 @@ pub struct ProjectStorage {
     pub metrics_count: i64,
     pub uptime_checks_count: i64,
     pub cron_checkins_count: i64,
+    pub replays_count: i64,
     pub source_maps_count: i64,
-    /// `events_bytes + transactions_bytes + logs_bytes + metrics_bytes + uptime_bytes + crons_bytes`.
+    /// `events_bytes + transactions_bytes + logs_bytes + metrics_bytes + uptime_bytes + crons_bytes + replays_bytes`.
     pub estimated_bytes: i64,
     /// Events with their attachments.
     pub events_bytes: i64,
@@ -366,6 +383,8 @@ pub struct ProjectStorage {
     pub uptime_bytes: i64,
     /// Cron check-ins, estimated from their rows' columns.
     pub crons_bytes: i64,
+    /// Session replays' stored recordings, exact.
+    pub replays_bytes: i64,
 }
 
 /// Upper bounds, in days, of the age buckets: under 7 days, 7–14, 14–30,
@@ -395,6 +414,8 @@ pub struct ProjectAge {
     pub uptime: KindAge,
     /// Cron check-ins.
     pub crons: KindAge,
+    /// Session replays, by when they ended.
+    pub replays: KindAge,
 }
 
 /// The age of everything the instance holds, by project and kind, keyed on
@@ -454,6 +475,9 @@ pub struct RetentionWindows {
     /// their last upload or use: one still symbolicating events never goes.
     #[cfg_attr(feature = "openapi", schema(required))]
     pub debug_files_days: Option<i64>,
+    /// Session replays with their recordings, by when they ended.
+    #[cfg_attr(feature = "openapi", schema(required))]
+    pub replays_days: Option<i64>,
 }
 
 impl RetentionWindows {
@@ -466,6 +490,7 @@ impl RetentionWindows {
             || self.uptime_days.is_some()
             || self.crons_days.is_some()
             || self.debug_files_days.is_some()
+            || self.replays_days.is_some()
     }
 
     /// One `(days, filter)` per kind with a window: each kind has its own
@@ -478,6 +503,7 @@ impl RetentionWindows {
             include_metrics: false,
             include_uptime: false,
             include_crons: false,
+            include_replays: false,
             include_debug_files: false,
         };
         [
@@ -544,6 +570,15 @@ impl RetentionWindows {
                     },
                 )
             }),
+            self.replays_days.map(|d| {
+                (
+                    d,
+                    CleanupFilter {
+                        include_replays: true,
+                        ..none
+                    },
+                )
+            }),
         ]
         .into_iter()
         .flatten()
@@ -559,6 +594,7 @@ impl RetentionWindows {
             ("uptime_days", self.uptime_days),
             ("crons_days", self.crons_days),
             ("debug_files_days", self.debug_files_days),
+            ("replays_days", self.replays_days),
         ] {
             if let Some(days) = days {
                 validate_retention(days)
@@ -597,6 +633,10 @@ pub struct ProjectRetention {
     #[serde(default)]
     #[cfg_attr(feature = "openapi", schema(required))]
     pub debug_files_days: Option<i64>,
+    /// Left out by clients from before replay retention: kept forever.
+    #[serde(default)]
+    #[cfg_attr(feature = "openapi", schema(required))]
+    pub replays_days: Option<i64>,
 }
 
 impl ProjectRetention {
@@ -609,6 +649,7 @@ impl ProjectRetention {
             uptime_days: self.uptime_days,
             crons_days: self.crons_days,
             debug_files_days: self.debug_files_days,
+            replays_days: self.replays_days,
         }
     }
 }
