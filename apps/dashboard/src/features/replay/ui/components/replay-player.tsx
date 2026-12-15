@@ -39,7 +39,9 @@ export function ReplayPlayer({ events }: { events: RrwebEvent[] }) {
           },
         }) as unknown as PlayerHandle;
       })
-      .catch(() => setFailed(true));
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
     return () => {
       cancelled = true;
       player?.$destroy();
