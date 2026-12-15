@@ -2631,7 +2631,7 @@ export type PreviewTemplateResponse = {
  * with a 200 as Relay drops filtered data, so nothing new is stored and the
  * SDK does not retry. What was already stored stays.
  */
-export type Product = 'issues' | 'feedback' | 'releases' | 'performance' | 'agents' | 'logs' | 'metrics' | 'crons';
+export type Product = 'issues' | 'feedback' | 'releases' | 'performance' | 'agents' | 'logs' | 'metrics' | 'crons' | 'replays';
 
 /**
  * Whether a project had an issue seen inside a window.
@@ -3169,7 +3169,7 @@ export type RepoCommit = {
 /**
  * Every resource a permission can name.
  */
-export type Resource = 'projects' | 'users' | 'invitations' | 'roles' | 'api-tokens' | 'integrations' | 'github-app' | 'storage' | 'mcp' | 'telemetry' | 'issues' | 'performance' | 'logs' | 'metrics' | 'sessions' | 'releases' | 'source-maps' | 'alert-rules' | 'monitors' | 'uptime' | 'project' | 'client-keys' | 'project-members' | 'project-github';
+export type Resource = 'projects' | 'users' | 'invitations' | 'roles' | 'api-tokens' | 'integrations' | 'github-app' | 'storage' | 'mcp' | 'telemetry' | 'issues' | 'performance' | 'logs' | 'metrics' | 'sessions' | 'replays' | 'releases' | 'source-maps' | 'alert-rules' | 'monitors' | 'uptime' | 'project' | 'client-keys' | 'project-members' | 'project-github';
 
 export type RetentionResponse = {
     last_run: RetentionRun | null;

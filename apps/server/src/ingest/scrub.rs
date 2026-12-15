@@ -30,6 +30,9 @@ pub fn item(item: EnvelopeItemKind) -> EnvelopeItemKind {
         TraceMetric(p) => TraceMetric(edit(p, container)),
         SpanV2Batch(p) => SpanV2Batch(edit(p, container)),
         Span(p) => Span(edit(p, span)),
+        // A replay's user, as an event's. The recording is the SDK's to
+        // mask (`maskAllText`, `blockAllMedia`): no address is read from it.
+        ReplayEvent(p) => ReplayEvent(edit(p, event)),
         other => other,
     }
 }

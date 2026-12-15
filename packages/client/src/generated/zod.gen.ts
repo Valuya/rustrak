@@ -1499,7 +1499,8 @@ export const zProduct = z.enum([
     'agents',
     'logs',
     'metrics',
-    'crons'
+    'crons',
+    'replays'
 ]);
 
 /**
@@ -1947,6 +1948,7 @@ export const zResource = z.enum([
     'logs',
     'metrics',
     'sessions',
+    'replays',
     'releases',
     'source-maps',
     'alert-rules',

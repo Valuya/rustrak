@@ -28213,7 +28213,8 @@
           "agents",
           "logs",
           "metrics",
-          "crons"
+          "crons",
+          "replays"
         ]
       },
       "ProjectActivity": {
@@ -29468,6 +29469,7 @@
           "logs",
           "metrics",
           "sessions",
+          "replays",
           "releases",
           "source-maps",
           "alert-rules",

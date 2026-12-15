@@ -202,6 +202,8 @@ pub enum Product {
     Metrics,
     /// Check-ins, from envelopes and from the cron endpoint.
     Crons,
+    /// Session Replay: `replay_event` and `replay_recording` items.
+    Replays,
 }
 
 /// Project model for reading from the database

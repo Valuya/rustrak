@@ -124,6 +124,8 @@ pub async fn process_envelope(
     let mut requires_event_id = false;
     let mut check_in_seen = false;
     let mut trace_metric_items: Vec<Bytes> = Vec::new();
+    let mut replay_event: Option<Bytes> = None;
+    let mut replay_recording: Option<Bytes> = None;
     let envelope_len = parser.data().len();
     let delivery_id = stable_delivery_id(envelope.headers.event_id.as_deref(), parser.data());
     let sent_at = envelope
@@ -246,6 +248,16 @@ pub async fn process_envelope(
             }
             EnvelopeItemKind::UserReport(p) => user_reports.push(p),
             EnvelopeItemKind::Attachment(a) => attachments.push(a),
+            // Relay takes one of each per envelope, as the SDK sends them.
+            EnvelopeItemKind::ReplayEvent(p) => {
+                replay_event.get_or_insert(p);
+            }
+            EnvelopeItemKind::ReplayRecording(p) => {
+                replay_recording.get_or_insert(p);
+            }
+            EnvelopeItemKind::ReplayVideo(_) => {
+                log::debug!("replay_video ignored: mobile replays are not stored yet");
+            }
             EnvelopeItemKind::Other(t, _) => {
                 log::debug!("envelope item '{}' ignored", t);
             }
@@ -268,6 +280,25 @@ pub async fn process_envelope(
         }
         Err(items) if items.is_empty() => {}
         Err(items) => log::debug!("dropping {} duplicate trace_metric items", items.len()),
+    }
+    match (replay_event, replay_recording) {
+        (Some(event), Some(recording)) => {
+            drop_malformed_item(
+                super::replay::process(
+                    processors,
+                    pool,
+                    project.id,
+                    event,
+                    recording,
+                    remote_addr.as_deref(),
+                    ingested_at,
+                )
+                .await,
+                "replay",
+            )?;
+        }
+        (None, None) => {}
+        _ => log::debug!("dropping a replay item sent without its pair"),
     }
     drop(parser);
 
@@ -1359,6 +1390,9 @@ fn product_of(item: &EnvelopeItemKind) -> Option<Product> {
         EnvelopeItemKind::Log(_) => Some(Product::Logs),
         EnvelopeItemKind::TraceMetric(_) => Some(Product::Metrics),
         EnvelopeItemKind::CheckIn(_) => Some(Product::Crons),
+        EnvelopeItemKind::ReplayEvent(_)
+        | EnvelopeItemKind::ReplayRecording(_)
+        | EnvelopeItemKind::ReplayVideo(_) => Some(Product::Replays),
         EnvelopeItemKind::Feedback(_) | EnvelopeItemKind::UserReport(_) => Some(Product::Feedback),
         EnvelopeItemKind::Event(_)
         | EnvelopeItemKind::Attachment(_)
@@ -1373,6 +1407,7 @@ fn category_of(item: &EnvelopeItemKind) -> Option<&'static str> {
         EnvelopeItemKind::Span(_) | EnvelopeItemKind::SpanV2Batch(_) => Some("span"),
         EnvelopeItemKind::Log(_) => Some("log_item"),
         EnvelopeItemKind::TraceMetric(_) => Some("trace_metric"),
+        EnvelopeItemKind::ReplayEvent(_) | EnvelopeItemKind::ReplayRecording(_) => Some("replay"),
         _ => None,
     }
 }
@@ -1386,6 +1421,7 @@ pub fn shed_by(table: &str) -> &'static [&'static str] {
         "transactions" | "spans" => &["transaction", "span"],
         "logs" => &["log_item"],
         "trace_metrics" => &["trace_metric"],
+        "replays" | "replay_segments" => &["replay"],
         _ => &[],
     }
 }
