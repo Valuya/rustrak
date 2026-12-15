@@ -19,6 +19,7 @@ use uuid::Uuid;
 
 use crate::db::DbPool;
 use crate::error::{AppError, AppResult};
+use crate::ingest::pii::Rules;
 
 /// The largest recording kept once inflated: Relay's
 /// `max_replay_uncompressed_size`.
@@ -44,10 +45,12 @@ pub struct Transcoded {
 /// rrweb events, a JSON array, zlib-compressed or plain when it starts with
 /// `[` (Relay's `transcode_replay`; gzip is accepted too). The array is
 /// checked to be JSON and re-encoded as zstd while it is inflated, so
-/// neither copy is ever whole in memory.
+/// neither copy is ever whole in memory. With `scrub`, it is re-encoded
+/// value by value through [`super::scrub`] on the way: the stored JSON is
+/// the scrubbed one, written compactly.
 ///
 /// Blocking: call it off the async runtime.
-pub fn transcode(payload: &[u8]) -> AppResult<Transcoded> {
+pub fn transcode(payload: &[u8], scrub: Option<Rules>) -> AppResult<Transcoded> {
     let invalid = |m: String| AppError::Validation(format!("replay_recording: {m}"));
     let newline = payload
         .iter()
@@ -78,18 +81,43 @@ pub fn transcode(payload: &[u8]) -> AppResult<Transcoded> {
     out.push(ZSTD);
     let mut encoder = zstd::stream::write::Encoder::new(out, LEVEL)
         .map_err(|e| AppError::Internal(format!("zstd: {e}")))?;
-    let mut tee = Tee {
-        inner: &mut limited,
-        copy: &mut encoder,
-        count: 0,
+    let (checked, read, written) = match scrub {
+        None => {
+            let mut tee = Tee {
+                inner: &mut limited,
+                copy: &mut encoder,
+                count: 0,
+            };
+            let checked = {
+                let reader = BufReader::with_capacity(64 * 1024, &mut tee);
+                let mut json = serde_json::Deserializer::from_reader(reader);
+                let array =
+                    <Vec<serde::de::IgnoredAny> as serde::Deserialize>::deserialize(&mut json);
+                array.and_then(|_| json.end())
+            };
+            (checked, tee.count, tee.count)
+        }
+        Some(rules) => {
+            let mut counted = Counted {
+                inner: &mut limited,
+                count: 0,
+            };
+            let mut written = Counted {
+                inner: &mut encoder,
+                count: 0,
+            };
+            let checked = {
+                let reader = BufReader::with_capacity(64 * 1024, &mut counted);
+                let mut json = serde_json::Deserializer::from_reader(reader);
+                let mut out = io::BufWriter::with_capacity(64 * 1024, &mut written);
+                let array = super::scrub::transcode_array(&mut json, &mut out, rules)
+                    .and_then(|()| json.end());
+                array.and_then(|()| out.flush().map_err(serde_json::Error::io))
+            };
+            (checked, counted.count, written.count)
+        }
     };
-    let checked = {
-        let reader = BufReader::with_capacity(64 * 1024, &mut tee);
-        let mut json = serde_json::Deserializer::from_reader(reader);
-        let array = <Vec<serde::de::IgnoredAny> as serde::Deserialize>::deserialize(&mut json);
-        array.and_then(|_| json.end())
-    };
-    let raw_size = tee.count;
+    let raw_size = read;
     if raw_size > MAX_INFLATED {
         return Err(invalid(format!(
             "more than {MAX_INFLATED} bytes once inflated"
@@ -104,9 +132,35 @@ pub fn transcode(payload: &[u8]) -> AppResult<Transcoded> {
         .map_err(|e| AppError::Internal(format!("zstd: {e}")))?;
     Ok(Transcoded {
         segment_id,
-        raw_size,
+        raw_size: written,
         data,
     })
+}
+
+/// A reader or writer that counts the bytes through it.
+struct Counted<'a, T> {
+    inner: &'a mut T,
+    count: u64,
+}
+
+impl<R: Read> Read for Counted<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        self.count += n as u64;
+        Ok(n)
+    }
+}
+
+impl<W: Write> Write for Counted<'_, W> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let n = self.inner.write(buf)?;
+        self.count += n as u64;
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
 }
 
 /// A reader that copies what it reads into `copy`, counting it.
@@ -225,7 +279,7 @@ mod tests {
 
     #[test]
     fn a_zlib_recording_round_trips() {
-        let t = transcode(&recording(3, EVENTS, true)).unwrap();
+        let t = transcode(&recording(3, EVENTS, true), None).unwrap();
         assert_eq!(t.segment_id, 3);
         assert_eq!(t.raw_size, EVENTS.len() as u64);
         assert_eq!(t.data[0], ZSTD);
@@ -234,7 +288,7 @@ mod tests {
 
     #[test]
     fn a_plain_recording_round_trips() {
-        let t = transcode(&recording(0, EVENTS, false)).unwrap();
+        let t = transcode(&recording(0, EVENTS, false), None).unwrap();
         assert_eq!(read_back(&t.data), EVENTS);
     }
 
@@ -244,30 +298,53 @@ mod tests {
         gz.write_all(EVENTS).unwrap();
         let mut payload = b"{\"segment_id\":1}\n".to_vec();
         payload.extend(gz.finish().unwrap());
-        assert_eq!(read_back(&transcode(&payload).unwrap().data), EVENTS);
+        assert_eq!(read_back(&transcode(&payload, None).unwrap().data), EVENTS);
     }
 
     #[test]
     fn the_served_frame_is_plain_zstd() {
-        let t = transcode(&recording(0, EVENTS, true)).unwrap();
+        let t = transcode(&recording(0, EVENTS, true), None).unwrap();
         let frame = zstd_frame(&Bytes::from(t.data)).unwrap();
         assert_eq!(zstd::decode_all(&frame[..]).unwrap(), EVENTS);
     }
 
+    const RULES: Option<Rules> = Some(Rules { ips: true });
+
+    #[test]
+    fn a_scrubbed_recording_is_the_same_events_with_secrets_filtered() {
+        let events = br#"[{"type":3,"data":{"source":0,"texts":[{"id":5,"value":"card 4111 1111 1111 1111"}]},"timestamp":1}, {"type":2,"data":{"x":1}}]"#;
+        let t = transcode(&recording(2, events, true), RULES).unwrap();
+        assert_eq!(t.segment_id, 2);
+        let stored: serde_json::Value = serde_json::from_slice(&read_back(&t.data)).unwrap();
+        assert_eq!(stored[0]["data"]["texts"][0]["value"], "card [Filtered]");
+        assert_eq!(stored[1], serde_json::json!({"type":2,"data":{"x":1}}));
+        // The size kept is the stored JSON's, written without the space.
+        assert_eq!(t.raw_size, read_back(&t.data).len() as u64);
+
+        let clean = transcode(&recording(0, EVENTS, true), RULES).unwrap();
+        assert_eq!(read_back(&clean.data), EVENTS);
+    }
+
     #[test]
     fn broken_input_is_refused() {
+        for rules in [None, RULES] {
+            broken_input_is_refused_by(rules);
+        }
+    }
+
+    fn broken_input_is_refused_by(rules: Option<Rules>) {
         // No header line.
-        assert!(transcode(b"[]").is_err());
+        assert!(transcode(b"[]", rules).is_err());
         // A header without a segment id, or one too large.
-        assert!(transcode(b"{}\n[]").is_err());
-        assert!(transcode(b"{\"segment_id\":70000}\n[]").is_err());
+        assert!(transcode(b"{}\n[]", rules).is_err());
+        assert!(transcode(b"{\"segment_id\":70000}\n[]", rules).is_err());
         // Not zlib.
-        assert!(transcode(b"{\"segment_id\":0}\n\x78\x9cnot zlib").is_err());
+        assert!(transcode(b"{\"segment_id\":0}\n\x78\x9cnot zlib", rules).is_err());
         // Not an array, or truncated JSON.
-        assert!(transcode(&recording(0, br#"{"type":2}"#, true)).is_err());
-        assert!(transcode(&recording(0, br#"[{"type":2"#, true)).is_err());
+        assert!(transcode(&recording(0, br#"{"type":2}"#, true), rules).is_err());
+        assert!(transcode(&recording(0, br#"[{"type":2"#, true), rules).is_err());
         // Empty.
-        assert!(transcode(b"{\"segment_id\":0}\n").is_err());
+        assert!(transcode(b"{\"segment_id\":0}\n", rules).is_err());
     }
 
     #[test]
@@ -285,7 +362,9 @@ mod tests {
         let mut payload = b"{\"segment_id\":0}\n".to_vec();
         payload.extend(z.finish().unwrap());
         assert!(payload.len() < 10 * 1024 * 1024);
-        let err = transcode(&payload).unwrap_err();
-        assert!(err.to_string().contains("inflated"), "{err}");
+        for rules in [None, RULES] {
+            let err = transcode(&payload, rules).unwrap_err();
+            assert!(err.to_string().contains("inflated"), "{err}");
+        }
     }
 }

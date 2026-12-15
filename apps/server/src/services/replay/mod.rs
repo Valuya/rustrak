@@ -2,6 +2,7 @@
 //! segments, and the reads the API makes of it. The recordings themselves
 //! go through [`store`].
 
+pub mod scrub;
 pub mod store;
 
 use chrono::{DateTime, Utc};

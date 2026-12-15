@@ -1043,7 +1043,13 @@
       "description": "Los eventos, transacciones, logs, spans y métricas se guardan sin la dirección desde la que llegan ni los campos de dirección IP que envía el SDK. Se aplica a lo que llegue a partir de ahora.",
       "enabled": "Las direcciones IP ya no se guardan",
       "disabled": "Desactivado para este proyecto",
-      "saveFailed": "No se pudo guardar el ajuste de privacidad"
+      "saveFailed": "No se pudo guardar el ajuste de privacidad",
+      "replays": {
+        "label": "Limpiar las repeticiones de sesión",
+        "description": "Las grabaciones se guardan con los números de tarjeta, claves privadas, contraseñas en URL, tokens bearer, números de seguridad social y valores de campos con nombre de secreto sustituidos por [Filtered], y también las direcciones IP si el ajuste de arriba está activado. Lo mismo vale para las URL visitadas de la repetición. Se aplica a lo que llegue a partir de ahora.",
+        "enabled": "Las repeticiones de sesión se limpian",
+        "disabled": "Las repeticiones de sesión se guardan tal como llegan"
+      }
     }
   },
   "alerts": {

@@ -13,11 +13,14 @@ use chrono::{DateTime, Utc};
 use crate::db::DbPool;
 use crate::digest::processors::Processors;
 use crate::error::{AppError, AppResult};
+use crate::ingest::pii::{self, Rules};
 use crate::models::replay::ReplayEvent;
 use crate::services::replay::{ReplayService, store};
 
-/// Validates, transcodes and stores one segment. A `Validation` error is a
+/// Validates, transcodes (scrubbed with `scrub`, when the project asks)
+/// and stores one segment. A `Validation` error is a
 /// malformed item: the caller drops it and keeps its siblings.
+#[allow(clippy::too_many_arguments)]
 pub async fn process(
     processors: &Processors,
     pool: &DbPool,
@@ -25,12 +28,22 @@ pub async fn process(
     event: Bytes,
     recording: Bytes,
     remote_addr: Option<&str>,
+    scrub: Option<Rules>,
     now: DateTime<Utc>,
 ) -> AppResult<()> {
-    let event = ReplayEvent::parse(&event, remote_addr, now)?;
+    let mut event = ReplayEvent::parse(&event, remote_addr, now)?;
+    // The visited URLs are listed and searched: a password or token in one
+    // goes too. Who the user is stays, as in Sentry.
+    if let Some(rules) = scrub {
+        for url in &mut event.urls {
+            if let std::borrow::Cow::Owned(scrubbed) = pii::scrub_text(url, rules) {
+                *url = scrubbed;
+            }
+        }
+    }
     // Inflating and compressing is CPU work: off the async workers, and
     // before the write turn, so other writers do not wait on it.
-    let recording = tokio::task::spawn_blocking(move || store::transcode(&recording))
+    let recording = tokio::task::spawn_blocking(move || store::transcode(&recording, scrub))
         .await
         .map_err(|e| AppError::Internal(format!("replay transcode: {e}")))??;
     if recording.segment_id != event.segment_id {
