@@ -26,6 +26,10 @@ pub enum ProviderType {
     #[serde(rename = "custom_webhook")]
     #[sqlx(rename = "custom_webhook")]
     CustomWebhook,
+    /// A Google Chat space, through its incoming webhook.
+    #[serde(rename = "google_chat")]
+    #[sqlx(rename = "google_chat")]
+    GoogleChat,
 }
 
 impl std::fmt::Display for ProviderType {
@@ -35,6 +39,7 @@ impl std::fmt::Display for ProviderType {
             ProviderType::Email => write!(f, "email"),
             ProviderType::Slack => write!(f, "slack"),
             ProviderType::CustomWebhook => write!(f, "custom_webhook"),
+            ProviderType::GoogleChat => write!(f, "google_chat"),
         }
     }
 }
@@ -51,6 +56,8 @@ impl ProviderType {
         match self {
             ProviderType::Email => &["smtp_password"],
             ProviderType::Slack => &["token"],
+            // The space webhook URL carries its key and token in its query.
+            ProviderType::GoogleChat => &["webhook_url"],
             ProviderType::Webhook | ProviderType::CustomWebhook => &["secret", "headers"],
         }
     }
@@ -189,7 +196,7 @@ pub struct AlertIntegration {
 pub struct CreateAlertIntegration {
     #[schemars(description = "Channel name, unique")]
     pub name: String,
-    #[schemars(description = "Provider: slack, email, webhook or custom_webhook")]
+    #[schemars(description = "Provider: slack, google_chat, email, webhook or custom_webhook")]
     pub provider_type: ProviderType,
     #[cfg_attr(feature = "openapi", schema(value_type = Object))]
     #[schemars(description = "Provider-specific credentials")]
@@ -345,6 +352,14 @@ pub struct SlackBotTokenConfig {
     pub icon_emoji: Option<String>,
 }
 
+/// Google Chat credentials: the incoming webhook of one space, which posts
+/// there and nowhere else. The URL holds the webhook's key and token, so it
+/// is a secret.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GoogleChatConfig {
+    pub webhook_url: String,
+}
+
 /// Per-project alert rule configuration
 #[derive(Debug, Clone, Serialize, FromRow)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -400,7 +415,7 @@ pub struct AlertRuleChannelInput {
     #[serde(default = "default_empty_object")]
     #[cfg_attr(feature = "openapi", schema(value_type = Object))]
     #[schemars(
-        description = "Per-rule routing for this channel. email needs { recipients: [...] }; slack bot_token takes { channel }, required unless the channel sets one; webhook and custom_webhook take { url?, extra_headers? }. {} keeps the channel's own settings, except for email."
+        description = "Per-rule routing for this channel. email needs { recipients: [...] }; slack bot_token takes { channel }, required unless the channel sets one; webhook and custom_webhook take { url?, extra_headers? }; google_chat takes {}. {} keeps the channel's own settings, except for email."
     )]
     pub routing_override: serde_json::Value,
 }
@@ -648,6 +663,9 @@ pub struct EventInfo {
     pub id: String,
     /// The event in the dashboard.
     pub url: String,
+    /// The environment the event was reported in, when it named one.
+    #[serde(default)]
+    pub environment: Option<String>,
 }
 
 /// Issue information for alert payload
@@ -657,6 +675,10 @@ pub struct IssueInfo {
     pub short_id: String,
     pub title: String,
     pub level: Option<String>,
+    /// Where the issue happens, as its events report it: a function or a
+    /// route. Empty in a retry queued before alerts carried it.
+    #[serde(default)]
+    pub culprit: Option<String>,
     pub first_seen: DateTime<Utc>,
     pub last_seen: DateTime<Utc>,
     pub event_count: i32,

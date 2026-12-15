@@ -1939,3 +1939,187 @@ async fn a_rule_redirecting_an_integration_needs_integrations_update() {
     let r = test::call_service(&app, update(&manager, elsewhere)).await;
     assert_eq!(status(r), 200);
 }
+
+#[tokio::test]
+async fn test_google_chat_channel_takes_only_a_space_webhook() {
+    let db = TestDb::new().await;
+    let create = |name: &str, url: &str| CreateAlertIntegration {
+        name: name.to_string(),
+        provider_type: ProviderType::GoogleChat,
+        credentials: json!({ "webhook_url": url }),
+        is_enabled: true,
+    };
+
+    for (name, bad) in [
+        (
+            "other host",
+            "https://example.com/v1/spaces/A/messages?key=k&token=t",
+        ),
+        (
+            "no token",
+            "https://chat.googleapis.com/v1/spaces/A/messages?key=k",
+        ),
+        (
+            "not a space",
+            "https://chat.googleapis.com/v1/users/A/messages?key=k&token=t",
+        ),
+    ] {
+        let result =
+            AlertService::create_channel(&db.pool, &Default::default(), create(name, bad)).await;
+        assert!(result.is_err(), "{name} was accepted");
+    }
+
+    // Also proves the widened provider_type CHECK in both dialects.
+    let channel = AlertService::create_channel(
+        &db.pool,
+        &Default::default(),
+        create(
+            "Ops space",
+            "https://chat.googleapis.com/v1/spaces/AAAA/messages?key=k&token=t",
+        ),
+    )
+    .await
+    .expect("a space webhook is accepted");
+    assert_eq!(channel.provider_type, ProviderType::GoogleChat);
+}
+
+/// The SQLite rebuild for google_chat parks every child of
+/// alert_integrations, plugin_integrations included, so the DROP cascades
+/// over nothing. Covers both directions.
+#[cfg(feature = "sqlite")]
+#[tokio::test]
+async fn test_google_chat_sqlite_migration_preserves_child_references() {
+    use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(
+            SqliteConnectOptions::new()
+                .filename(dir.path().join("gchat-migration.sqlite"))
+                .create_if_missing(true),
+        )
+        .await
+        .expect("open sqlite");
+
+    sqlx::raw_sql(
+        r#"
+        CREATE TABLE alert_rules (id INTEGER PRIMARY KEY);
+        CREATE TABLE plugins (id TEXT PRIMARY KEY);
+        CREATE TABLE alert_integrations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE,
+            provider_type TEXT NOT NULL CHECK (provider_type IN ('slack','email','webhook','custom_webhook')),
+            credentials TEXT NOT NULL DEFAULT '{}',
+            is_enabled INTEGER NOT NULL DEFAULT 1,
+            failure_count INTEGER NOT NULL DEFAULT 0,
+            last_failure_at TEXT,
+            last_failure_message TEXT,
+            last_success_at TEXT,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE TABLE alert_rule_channels (
+            alert_rule_id INTEGER NOT NULL REFERENCES alert_rules(id) ON DELETE CASCADE,
+            integration_id INTEGER NOT NULL REFERENCES alert_integrations(id) ON DELETE CASCADE,
+            routing_override TEXT NOT NULL DEFAULT '{}',
+            PRIMARY KEY (alert_rule_id, integration_id)
+        );
+        CREATE TABLE alert_history (
+            id INTEGER PRIMARY KEY,
+            integration_id INTEGER REFERENCES alert_integrations(id) ON DELETE SET NULL
+        );
+        CREATE TABLE plugin_integrations (
+            plugin_id TEXT NOT NULL REFERENCES plugins(id) ON DELETE CASCADE,
+            integration_id INTEGER NOT NULL REFERENCES alert_integrations(id) ON DELETE CASCADE,
+            PRIMARY KEY (plugin_id, integration_id)
+        );
+        INSERT INTO alert_rules VALUES (1);
+        INSERT INTO plugins VALUES ('p');
+        INSERT INTO alert_integrations (id, name, provider_type) VALUES (7, 'chan', 'slack');
+        INSERT INTO alert_rule_channels VALUES (1, 7, '{"channel":"keep"}');
+        INSERT INTO alert_history VALUES (1, 7);
+        INSERT INTO plugin_integrations VALUES ('p', 7);
+        "#,
+    )
+    .execute(&pool)
+    .await
+    .expect("prior-state schema");
+
+    sqlx::raw_sql(include_str!(
+        "../../migrations/sqlite/20261231000000_google_chat_provider.up.sql"
+    ))
+    .execute(&pool)
+    .await
+    .expect("up migration");
+
+    let kept = |pool: &sqlx::SqlitePool| {
+        let pool = pool.clone();
+        async move {
+            let channels: Vec<(i64, i64, String)> = sqlx::query_as(
+                "SELECT alert_rule_id, integration_id, routing_override FROM alert_rule_channels ORDER BY integration_id",
+            )
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            let history: Vec<(i64, Option<i64>)> =
+                sqlx::query_as("SELECT id, integration_id FROM alert_history ORDER BY id")
+                    .fetch_all(&pool)
+                    .await
+                    .unwrap();
+            let shared: Vec<(String, i64)> = sqlx::query_as(
+                "SELECT plugin_id, integration_id FROM plugin_integrations ORDER BY integration_id",
+            )
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            (channels, history, shared)
+        }
+    };
+    assert_eq!(
+        kept(&pool).await,
+        (
+            vec![(1, 7, r#"{"channel":"keep"}"#.to_string())],
+            vec![(1, Some(7))],
+            vec![("p".to_string(), 7)],
+        )
+    );
+
+    sqlx::query(
+        "INSERT INTO alert_integrations (id, name, provider_type) VALUES (8, 'gc', 'google_chat')",
+    )
+    .execute(&pool)
+    .await
+    .expect("CHECK widened: google_chat rows are accepted");
+    sqlx::query("INSERT INTO alert_rule_channels VALUES (1, 8, '{}')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO alert_history VALUES (2, 8)")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    sqlx::raw_sql(include_str!(
+        "../../migrations/sqlite/20261231000000_google_chat_provider.down.sql"
+    ))
+    .execute(&pool)
+    .await
+    .expect("down migration");
+
+    assert_eq!(
+        kept(&pool).await,
+        (
+            vec![(1, 7, r#"{"channel":"keep"}"#.to_string())],
+            vec![(1, Some(7)), (2, None)],
+            vec![("p".to_string(), 7)],
+        ),
+        "down removes only the google_chat integration and what pointed at it"
+    );
+    let rejected = sqlx::query(
+        "INSERT INTO alert_integrations (id, name, provider_type) VALUES (9, 'gc2', 'google_chat')",
+    )
+    .execute(&pool)
+    .await;
+    assert!(rejected.is_err(), "CHECK is back to four values after down");
+}

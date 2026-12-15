@@ -1,6 +1,7 @@
 import type { AlertIntegration, ProviderType } from '@rustrak/client';
 import { CustomWebhookForm } from './forms/custom-webhook-form';
 import { EmailForm } from './forms/email-form';
+import { GoogleChatForm } from './forms/google-chat-form';
 import { SlackForm } from './forms/slack-form';
 import { WebhookForm } from './forms/webhook-form';
 
@@ -25,6 +26,8 @@ export function ProviderForm({
   switch (provider) {
     case 'slack':
       return <SlackForm {...props} />;
+    case 'google_chat':
+      return <GoogleChatForm {...props} />;
     case 'email':
       return <EmailForm {...props} />;
     case 'webhook':

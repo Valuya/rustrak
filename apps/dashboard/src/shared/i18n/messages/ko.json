@@ -1066,6 +1066,7 @@
       "validHttpUrl": "올바른 http/https URL이어야 합니다",
       "webhookUrlRequired": "웹훅 URL은 필수입니다",
       "slackWebhookUrl": "올바른 Slack 웹훅 URL이어야 합니다 (https://hooks.slack.com/...)",
+      "googleChatWebhookUrl": "올바른 Google Chat 스페이스 웹훅 URL이어야 합니다 (https://chat.googleapis.com/v1/spaces/.../messages?key=...&token=...)",
       "validUrl": "올바른 URL을 입력하세요",
       "botTokenRequired": "봇 토큰은 필수입니다",
       "botTokenPrefix": "봇 토큰은 xoxb-로 시작해야 합니다",
@@ -1258,6 +1259,19 @@
       "updated": "Slack 연동을 업데이트했습니다",
       "created": "Slack 연동을 만들었습니다"
     },
+    "googleChat": {
+      "description": "스페이스 웹훅은 자기 스페이스에만 게시합니다. 같은 이슈에 대한 알림은 모두 같은 스레드에 올라갑니다.",
+      "namePlaceholder": "예: 운영 스페이스",
+      "webhookUrlLabel": "웹훅 URL",
+      "webhookUrlPlaceholder": "https://chat.googleapis.com/v1/spaces/.../messages?key=...&token=...",
+      "webhookUrlDescription": "Google Chat에서 스페이스를 열고 앱 및 통합, 웹훅, 웹훅 추가를 차례로 선택한 뒤 URL을 복사하세요. URL은 비밀 값으로 저장되며 다시 표시되지 않습니다.",
+      "testHint": "스페이스에 테스트 메시지를 보냅니다.",
+      "addIntegration": "연동 추가",
+      "fieldWebhookUrl": "웹훅 URL",
+      "saveFailed": "Google Chat 연동을 저장하지 못했습니다",
+      "updated": "Google Chat 연동을 업데이트했습니다",
+      "created": "Google Chat 연동을 만들었습니다"
+    },
     "email": {
       "titleNew": "이메일(SMTP) 설정",
       "titleEdit": "이메일 연동 편집",
@@ -1318,6 +1332,9 @@
     "providers": {
       "slack": {
         "description": "웹훅이나 봇 토큰으로 Slack 채널에 알림을 보냅니다."
+      },
+      "googleChat": {
+        "description": "Google Chat 스페이스의 수신 웹훅으로 알림을 보냅니다. 이슈마다 스레드 하나입니다."
       },
       "email": {
         "description": "SMTP 이메일로 누구에게나 알림을 보냅니다."

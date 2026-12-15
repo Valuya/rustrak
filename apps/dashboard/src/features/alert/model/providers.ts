@@ -24,6 +24,11 @@ export const alertProviders: {
     descriptionKey: 'providers.slack.description',
   },
   {
+    type: 'google_chat',
+    name: 'Google Chat',
+    descriptionKey: 'providers.googleChat.description',
+  },
+  {
     type: 'email',
     name: 'Email',
     descriptionKey: 'providers.email.description',

@@ -139,10 +139,10 @@ pub mod web_vital;
 pub use alert::{
     AlertHistory, AlertHistoryDay, AlertIntegration, AlertPayload, AlertRule, AlertRuleChannel,
     AlertRuleChannelInput, AlertRuleResponse, AlertStatus, AlertType, CreateAlertIntegration,
-    CreateAlertRule, CustomWebhookConfig, EmailConfig, EmailRoutingOverride, EventInfo, IssueInfo,
-    ProjectInfo, ProviderType, SlackBotTokenConfig, SlackConfig, SlackRoutingOverride,
-    SlackWebhookConfig, UpdateAlertIntegration, UpdateAlertRule, WebhookConfig,
-    WebhookRoutingOverride,
+    CreateAlertRule, CustomWebhookConfig, EmailConfig, EmailRoutingOverride, EventInfo,
+    GoogleChatConfig, IssueInfo, ProjectInfo, ProviderType, SlackBotTokenConfig, SlackConfig,
+    SlackRoutingOverride, SlackWebhookConfig, UpdateAlertIntegration, UpdateAlertRule,
+    WebhookConfig, WebhookRoutingOverride,
 };
 pub use auth_token::{AuthToken, AuthTokenCreatedResponse, AuthTokenResponse, CreateAuthToken};
 pub use event::{AttachmentInfo, Event, EventDetailResponse, EventResponse, EventSummary};

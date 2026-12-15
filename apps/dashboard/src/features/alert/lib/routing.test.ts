@@ -54,6 +54,17 @@ describe('routingNeedsOf', () => {
     );
   });
 
+  it('asks a Google Chat space webhook for nothing: it posts to its own space', () => {
+    expect(
+      routingNeedsOf(integration('google_chat', { webhook_url: '****' })),
+    ).toEqual({
+      needsChannel: false,
+      needsRecipients: false,
+      needsUrl: false,
+      hasRoutingFields: false,
+    });
+  });
+
   it('treats a Slack integration with no method as an incoming webhook', () => {
     expect(routingNeedsOf(integration('slack')).needsChannel).toBe(false);
   });
@@ -217,6 +228,14 @@ describe('validateRoutingForIntegration', () => {
   });
 });
 
+describe('validateRoutingForIntegration, Google Chat', () => {
+  it('has nothing to object to', () => {
+    expect(
+      validateRoutingForIntegration(integration('google_chat'), {}, t),
+    ).toBeNull();
+  });
+});
+
 describe('buildChannelsPayload', () => {
   it('sends a trimmed channel for a Slack bot', () => {
     const slack = integration('slack', { method: 'bot_token' }, 7);
@@ -232,6 +251,15 @@ describe('buildChannelsPayload', () => {
     expect(
       buildChannelsPayload([7], { 7: { channel: '#alerts' } }, [slack]),
     ).toEqual([{ integration_id: 7, routing_override: {} }]);
+  });
+
+  it('sends nothing for Google Chat, whatever the inputs hold', () => {
+    const chat = integration('google_chat', { webhook_url: '****' }, 9);
+    expect(
+      buildChannelsPayload([9], { 9: { channel: '#alerts', url: 'x' } }, [
+        chat,
+      ]),
+    ).toEqual([{ integration_id: 9, routing_override: {} }]);
   });
 
   it('splits email recipients into the list the API expects', () => {
