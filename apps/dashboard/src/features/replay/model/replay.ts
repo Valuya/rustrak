@@ -104,3 +104,26 @@ export const FULL_SNAPSHOT = 2;
 export function canReplay(events: readonly RrwebEvent[]): boolean {
   return events.some((e) => e.type === FULL_SNAPSHOT);
 }
+
+/**
+ * A mobile replay's segments with a video, in order, and where each video
+ * is served. A web replay has none: its screen is rebuilt from the
+ * recording instead. The address is the dashboard's own origin, so the
+ * session cookie goes with it and the browser asks for ranges itself.
+ */
+export function videoSegments(
+  projectId: number,
+  replay: {
+    id: string;
+    segments: readonly { segment_id: number; video_size: number | null }[];
+  },
+): { segmentId: number; url: string }[] {
+  return replay.segments
+    .filter((s) => s.video_size != null)
+    .map((s) => s.segment_id)
+    .sort((a, b) => a - b)
+    .map((segmentId) => ({
+      segmentId,
+      url: `/api/projects/${projectId}/replays/${encodeURIComponent(replay.id)}/segments/${segmentId}/video`,
+    }));
+}

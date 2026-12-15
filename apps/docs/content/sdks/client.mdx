@@ -533,6 +533,7 @@ Every method, grouped as it hangs off the client.
 | `replays.delete({ path })` | `DELETE /api/projects/{project_id}/replays/{replay_id}` | Deletes a replay with all of its recordings, for a request to erase a person's data. |
 | `replays.get({ path })` | `GET /api/projects/{project_id}/replays/{replay_id}` | Returns a replay with the list of its segments and the error events stored from it. |
 | `replays.getSegment({ path })` | `GET /api/projects/{project_id}/replays/{replay_id}/segments/{segment_id}` | Returns one segment of a replay: the rrweb events a player replays. |
+| `replays.getSegmentVideo({ path })` | `GET /api/projects/{project_id}/replays/{replay_id}/segments/{segment_id}/video` | Returns a mobile replay segment's video (mp4). |
 | `replays.list({ path, query? })` | `GET /api/projects/{project_id}/replays` | Lists a project's session replays, the latest started first, or by duration or error count. |
 | `replays.listForIssue({ path })` | `GET /api/projects/{project_id}/issues/{issue_id}/replays` | Lists the replays an issue's events happened in, from their `contexts.replay`. |
 

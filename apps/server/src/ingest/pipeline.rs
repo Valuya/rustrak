@@ -126,6 +126,7 @@ pub async fn process_envelope(
     let mut trace_metric_items: Vec<Bytes> = Vec::new();
     let mut replay_event: Option<Bytes> = None;
     let mut replay_recording: Option<Bytes> = None;
+    let mut replay_video: Option<Bytes> = None;
     let envelope_len = parser.data().len();
     let delivery_id = stable_delivery_id(envelope.headers.event_id.as_deref(), parser.data());
     let sent_at = envelope
@@ -255,8 +256,8 @@ pub async fn process_envelope(
             EnvelopeItemKind::ReplayRecording(p) => {
                 replay_recording.get_or_insert(p);
             }
-            EnvelopeItemKind::ReplayVideo(_) => {
-                log::debug!("replay_video ignored: mobile replays are not stored yet");
+            EnvelopeItemKind::ReplayVideo(p) => {
+                replay_video.get_or_insert(p);
             }
             EnvelopeItemKind::Other(t, _) => {
                 log::debug!("envelope item '{}' ignored", t);
@@ -281,27 +282,42 @@ pub async fn process_envelope(
         Err(items) if items.is_empty() => {}
         Err(items) => log::debug!("dropping {} duplicate trace_metric items", items.len()),
     }
-    match (replay_event, replay_recording) {
-        (Some(event), Some(recording)) => {
-            drop_malformed_item(
-                super::replay::process(
-                    processors,
-                    pool,
-                    project.id,
-                    event,
-                    recording,
-                    remote_addr.as_deref(),
-                    project
-                        .scrub_replays
-                        .then_some(super::pii::Rules { ips: scrub_ip }),
-                    ingested_at,
-                )
-                .await,
-                "replay",
-            )?;
+    // Relay's three shapes: an event and its recording (web), a video item
+    // alone (mobile), or nothing.
+    let segment = match (replay_event, replay_recording, replay_video) {
+        (Some(event), Some(recording), None) => Some(Ok(super::replay::Segment {
+            event,
+            recording,
+            video: None,
+        })),
+        (None, None, Some(video)) => Some(super::replay::unpack_video(&video)),
+        (None, None, None) => None,
+        _ => {
+            log::debug!("dropping replay items that do not make one segment");
+            None
         }
-        (None, None) => {}
-        _ => log::debug!("dropping a replay item sent without its pair"),
+    };
+    if let Some(segment) = segment {
+        drop_malformed_item(
+            match segment {
+                Ok(segment) => {
+                    super::replay::process(
+                        processors,
+                        pool,
+                        project.id,
+                        segment,
+                        remote_addr.as_deref(),
+                        project
+                            .scrub_replays
+                            .then_some(super::pii::Rules { ips: scrub_ip }),
+                        ingested_at,
+                    )
+                    .await
+                }
+                Err(e) => Err(e),
+            },
+            "replay",
+        )?;
     }
     drop(parser);
 

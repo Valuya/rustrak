@@ -1779,7 +1779,13 @@
     "errorsNotStored": "{count, plural, =1 {# error informado por el SDK no está guardado aquí.} other {# errores informados por el SDK no están guardados aquí.}}",
     "noErrors": "Ningún error durante este replay.",
     "pages": "Páginas visitadas",
-    "watchEventReplay": "Ver el replay de este evento"
+    "watchEventReplay": "Ver el replay de este evento",
+    "video": {
+      "segment": "Segmento {current} de {total}",
+      "previous": "Segmento anterior",
+      "next": "Segmento siguiente",
+      "failed": "No se pudo reproducir el vídeo de este segmento."
+    }
   },
   "transactions": {
     "measurements": {

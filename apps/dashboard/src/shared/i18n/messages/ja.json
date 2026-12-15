@@ -1779,7 +1779,13 @@
     "errorsNotStored": "{count, plural, other {SDK が報告した # 件のエラーはここに保存されていません。}}",
     "noErrors": "このリプレイ中にエラーはありません。",
     "pages": "訪問したページ",
-    "watchEventReplay": "このイベントのリプレイを見る"
+    "watchEventReplay": "このイベントのリプレイを見る",
+    "video": {
+      "segment": "セグメント {current} / {total}",
+      "previous": "前のセグメント",
+      "next": "次のセグメント",
+      "failed": "このセグメントの動画を再生できませんでした。"
+    }
   },
   "transactions": {
     "measurements": {

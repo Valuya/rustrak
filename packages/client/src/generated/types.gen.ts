@@ -3227,10 +3227,15 @@ export type ReplaySegmentInfo = {
     raw_size: number;
     segment_id: number;
     /**
-     * Its size as stored, in bytes.
+     * Its size as stored, in bytes, its video included.
      */
     size: number;
     timestamp: string;
+    /**
+     * A mobile segment's video (mp4), in bytes; `null` for the web,
+     * whose screen is rebuilt from the recording instead.
+     */
+    video_size: number | null;
 };
 
 /**
@@ -3282,6 +3287,12 @@ export type ReplayUser = {
     ip_address: string | null;
     username: string | null;
 };
+
+/**
+ * A segment's video. Untyped in the spec, as attachments are: the client
+ * validates bodies with zod, which has no type for a binary one.
+ */
+export type ReplayVideo = unknown;
 
 export type RepoCommit = {
     author_login: string | null;
@@ -11870,6 +11881,60 @@ export type ReplaysGetSegmentResponses = {
 };
 
 export type ReplaysGetSegmentResponse = ReplaysGetSegmentResponses[keyof ReplaysGetSegmentResponses];
+
+export type ReplaysGetSegmentVideoData = {
+    body?: never;
+    path: {
+        /**
+         * Project ID
+         */
+        project_id: number;
+        /**
+         * Replay ID
+         */
+        replay_id: string;
+        /**
+         * Segment number, from 0
+         */
+        segment_id: number;
+    };
+    query?: never;
+    url: '/api/projects/{project_id}/replays/{replay_id}/segments/{segment_id}/video';
+};
+
+export type ReplaysGetSegmentVideoErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found, or a web segment, which has no video
+     */
+    404: ErrorResponse;
+    /**
+     * The range asked for is outside the video
+     */
+    416: ErrorResponse;
+};
+
+export type ReplaysGetSegmentVideoError = ReplaysGetSegmentVideoErrors[keyof ReplaysGetSegmentVideoErrors];
+
+export type ReplaysGetSegmentVideoResponses = {
+    /**
+     * The segment's video, as the mobile SDK recorded it
+     */
+    200: ReplayVideo;
+    /**
+     * The byte range asked for with `Range`
+     */
+    206: ReplayVideo;
+};
+
+export type ReplaysGetSegmentVideoResponse = ReplaysGetSegmentVideoResponses[keyof ReplaysGetSegmentVideoResponses];
 
 export type SessionsGetStatsData = {
     body?: never;
