@@ -158,7 +158,7 @@ export const WORKSPACE_SETTINGS: NavPage[] = [
     visible: (p) => p.can('integrations', 'read'),
     command: {
       descriptionKey: 'commands.integrationsDescription',
-      keywords: ['slack', 'webhook', 'custom webhook', 'email'],
+      keywords: ['slack', 'google chat', 'webhook', 'custom webhook', 'email'],
     },
   },
   {

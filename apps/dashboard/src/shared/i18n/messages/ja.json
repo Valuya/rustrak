@@ -1058,6 +1058,7 @@
       "validHttpUrl": "有効な http/https URL を入力してください",
       "webhookUrlRequired": "Webhook URL は必須です",
       "slackWebhookUrl": "有効な Slack Webhook URL（https://hooks.slack.com/...）を入力してください",
+      "googleChatWebhookUrl": "Google Chat スペースの Webhook URL（https://chat.googleapis.com/v1/spaces/.../messages?key=...&token=...）を入力してください",
       "validUrl": "有効な URL を入力してください",
       "botTokenRequired": "Bot トークンは必須です",
       "botTokenPrefix": "Bot トークンは xoxb- で始まる必要があります",
@@ -1250,6 +1251,19 @@
       "updated": "Slack 連携を更新しました",
       "created": "Slack 連携を作成しました"
     },
+    "googleChat": {
+      "description": "スペースの Webhook は、そのスペースにだけ投稿します。同じ Issue に関するアラートはすべて同じスレッドに届きます。",
+      "namePlaceholder": "例：運用スペース",
+      "webhookUrlLabel": "Webhook URL",
+      "webhookUrlPlaceholder": "https://chat.googleapis.com/v1/spaces/.../messages?key=...&token=...",
+      "webhookUrlDescription": "Google Chat でスペースを開き、「アプリと統合」、「Webhook」、「Webhook を追加」の順に進み、URL をコピーしてください。URL はシークレットとして保存され、二度と表示されません。",
+      "testHint": "スペースにテストメッセージを送信します。",
+      "addIntegration": "連携を追加",
+      "fieldWebhookUrl": "Webhook URL",
+      "saveFailed": "Google Chat 連携の保存に失敗しました",
+      "updated": "Google Chat 連携を更新しました",
+      "created": "Google Chat 連携を作成しました"
+    },
     "email": {
       "titleNew": "メール（SMTP）を設定",
       "titleEdit": "メール連携を編集",
@@ -1310,6 +1324,9 @@
     "providers": {
       "slack": {
         "description": "Webhook または Bot トークン経由で Slack チャンネルにアラートを送信します。"
+      },
+      "googleChat": {
+        "description": "Google Chat スペースの Incoming Webhook 経由でアラートを送信します。Issue ごとに 1 つのスレッドです。"
       },
       "email": {
         "description": "SMTP メールで任意の受信者にアラートを送信します。"

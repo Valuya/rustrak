@@ -1058,6 +1058,7 @@
       "validHttpUrl": "Must be a valid http/https URL",
       "webhookUrlRequired": "Webhook URL is required",
       "slackWebhookUrl": "Must be a valid Slack webhook URL (https://hooks.slack.com/...)",
+      "googleChatWebhookUrl": "Must be a Google Chat space webhook URL (https://chat.googleapis.com/v1/spaces/.../messages?key=...&token=...)",
       "validUrl": "Please enter a valid URL",
       "botTokenRequired": "Bot token is required",
       "botTokenPrefix": "Bot token must start with xoxb-",
@@ -1250,6 +1251,19 @@
       "updated": "Slack integration updated",
       "created": "Slack integration created"
     },
+    "googleChat": {
+      "description": "Each space webhook posts to its own space. Every alert about one issue lands in the same thread.",
+      "namePlaceholder": "e.g., Ops space",
+      "webhookUrlLabel": "Webhook URL",
+      "webhookUrlPlaceholder": "https://chat.googleapis.com/v1/spaces/.../messages?key=...&token=...",
+      "webhookUrlDescription": "In Google Chat, open the space, then Apps & integrations, Webhooks, Add webhook, and copy the URL. It is stored as a secret and never shown again.",
+      "testHint": "Sends a test message to the space.",
+      "addIntegration": "Add Integration",
+      "fieldWebhookUrl": "That webhook URL",
+      "saveFailed": "Failed to save Google Chat integration",
+      "updated": "Google Chat integration updated",
+      "created": "Google Chat integration created"
+    },
     "email": {
       "titleNew": "Configure Email (SMTP)",
       "titleEdit": "Edit Email Integration",
@@ -1310,6 +1324,9 @@
     "providers": {
       "slack": {
         "description": "Send alerts to Slack channels via webhook or bot token."
+      },
+      "googleChat": {
+        "description": "Send alerts to a Google Chat space through its incoming webhook, one thread per issue."
       },
       "email": {
         "description": "Send alerts via SMTP email to any recipient."

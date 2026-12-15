@@ -1058,6 +1058,7 @@
       "validHttpUrl": "Doit être une URL http/https valide",
       "webhookUrlRequired": "L’URL du webhook est obligatoire",
       "slackWebhookUrl": "Doit être une URL de webhook Slack valide (https://hooks.slack.com/...)",
+      "googleChatWebhookUrl": "Doit être une URL de webhook d’espace Google Chat (https://chat.googleapis.com/v1/spaces/.../messages?key=...&token=...)",
       "validUrl": "Veuillez saisir une URL valide",
       "botTokenRequired": "Le token de bot est obligatoire",
       "botTokenPrefix": "Le token de bot doit commencer par xoxb-",
@@ -1250,6 +1251,19 @@
       "updated": "Intégration Slack mise à jour",
       "created": "Intégration Slack créée"
     },
+    "googleChat": {
+      "description": "Chaque webhook d’espace publie dans son propre espace. Toutes les alertes d’un même problème arrivent dans le même fil.",
+      "namePlaceholder": "ex. Espace Ops",
+      "webhookUrlLabel": "URL du webhook",
+      "webhookUrlPlaceholder": "https://chat.googleapis.com/v1/spaces/.../messages?key=...&token=...",
+      "webhookUrlDescription": "Dans Google Chat, ouvrez l’espace, puis Applications et intégrations, Webhooks, Ajouter un webhook, et copiez l’URL. Elle est stockée comme secret et n’est plus jamais affichée.",
+      "testHint": "Envoie un message de test dans l’espace.",
+      "addIntegration": "Ajouter l’intégration",
+      "fieldWebhookUrl": "Cette URL de webhook",
+      "saveFailed": "Échec de l’enregistrement de l’intégration Google Chat",
+      "updated": "Intégration Google Chat mise à jour",
+      "created": "Intégration Google Chat créée"
+    },
     "email": {
       "titleNew": "Configurer l’e-mail (SMTP)",
       "titleEdit": "Modifier l’intégration e-mail",
@@ -1310,6 +1324,9 @@
     "providers": {
       "slack": {
         "description": "Envoie des alertes vers des canaux Slack via webhook ou token de bot."
+      },
+      "googleChat": {
+        "description": "Envoie des alertes vers un espace Google Chat via son webhook entrant, un fil par problème."
       },
       "email": {
         "description": "Envoie des alertes par e-mail SMTP à n’importe quel destinataire."

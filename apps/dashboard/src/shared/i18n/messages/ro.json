@@ -1058,6 +1058,7 @@
       "validHttpUrl": "Trebuie să fie un URL http/https valid",
       "webhookUrlRequired": "URL-ul webhook este obligatoriu",
       "slackWebhookUrl": "Trebuie să fie un URL webhook Slack valid (https://hooks.slack.com/...)",
+      "googleChatWebhookUrl": "Trebuie să fie URL-ul webhook-ului unui spațiu Google Chat (https://chat.googleapis.com/v1/spaces/.../messages?key=...&token=...)",
       "validUrl": "Introdu un URL valid",
       "botTokenRequired": "Token-ul de bot este obligatoriu",
       "botTokenPrefix": "Token-ul de bot trebuie să înceapă cu xoxb-",
@@ -1250,6 +1251,19 @@
       "updated": "Integrare Slack actualizată",
       "created": "Integrare Slack creată"
     },
+    "googleChat": {
+      "description": "Fiecare webhook de spațiu publică în propriul spațiu. Toate alertele despre aceeași problemă ajung în același fir.",
+      "namePlaceholder": "ex.: Spațiul Ops",
+      "webhookUrlLabel": "URL webhook",
+      "webhookUrlPlaceholder": "https://chat.googleapis.com/v1/spaces/.../messages?key=...&token=...",
+      "webhookUrlDescription": "În Google Chat, deschideți spațiul, apoi Aplicații și integrări, Webhookuri, Adăugați un webhook, și copiați URL-ul. Este stocat ca secret și nu mai este afișat niciodată.",
+      "testHint": "Trimite un mesaj de test în spațiu.",
+      "addIntegration": "Adaugă integrarea",
+      "fieldWebhookUrl": "Acest URL de webhook",
+      "saveFailed": "Integrarea Google Chat nu a putut fi salvată",
+      "updated": "Integrarea Google Chat a fost actualizată",
+      "created": "Integrarea Google Chat a fost creată"
+    },
     "email": {
       "titleNew": "Configurează e-mail (SMTP)",
       "titleEdit": "Editează integrarea de e-mail",
@@ -1310,6 +1324,9 @@
     "providers": {
       "slack": {
         "description": "Trimite alerte către canale Slack prin webhook sau token de bot."
+      },
+      "googleChat": {
+        "description": "Trimite alerte într-un spațiu Google Chat prin webhook-ul său de intrare, câte un fir pentru fiecare problemă."
       },
       "email": {
         "description": "Trimite alerte prin e-mail SMTP către orice destinatar."
