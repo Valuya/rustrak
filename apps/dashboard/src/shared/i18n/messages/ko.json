@@ -587,7 +587,9 @@
       "resolvedByAgeHours": "{count, number}시간 동안 활동이 없어 이 이슈를 해결했습니다",
       "resolvedByAgeDays": "{count, number}일 동안 활동이 없어 이 이슈를 해결했습니다",
       "viaPlugin": "{plugin} 경유",
-      "merged": "{count, plural, other {이슈 #개를 이 이슈에 병합했습니다}}"
+      "merged": "{count, plural, other {이슈 #개를 이 이슈에 병합했습니다}}",
+      "unmergedTo": "{count, plural, other {해시 #개를 {shortId}(으)로 옮겼습니다}}",
+      "unmergedFrom": "{shortId}에서 이 이슈를 분리했습니다"
     },
     "issueStatus": {
       "new": "신규",
@@ -670,7 +672,8 @@
       "replays": "리플레이",
       "activity": "활동",
       "resolvedInNextRelease": "다음 릴리스에서",
-      "resolvedInRelease": "{version}에서"
+      "resolvedInRelease": "{version}에서",
+      "hashes": "그룹화 해시"
     },
     "resolveInRelease": {
       "title": "릴리스에서 해결",
@@ -691,6 +694,13 @@
       "cancel": "취소",
       "confirm": "병합",
       "merging": "병합 중..."
+    },
+    "hashes": {
+      "select": "이 해시 선택",
+      "unmerge": "병합 해제",
+      "unmerging": "병합 해제 중…",
+      "unmerged": "{count, plural, other {해시 #개를 새 이슈로 옮겼습니다}}",
+      "unmergeFailed": "병합을 해제하지 못했습니다"
     }
   },
   "roles": {

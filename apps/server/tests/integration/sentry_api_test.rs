@@ -1117,7 +1117,10 @@ async fn the_spec_constrains_sentry_issue_ids_to_digits() {
             }
         }
     }
-    assert_eq!(checked, 4, "get, put and latest event, plus the issue link");
+    assert_eq!(
+        checked, 5,
+        "get, put, latest event and unmerge, plus the issue link"
+    );
 }
 
 /// `ProjectGroupIndexEndpoint` takes one `?environment=`, or `environment:x`

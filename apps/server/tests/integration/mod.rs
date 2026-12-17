@@ -31,6 +31,7 @@ mod global_issues_test;
 mod health_test;
 mod ingest_test;
 mod issue_merge_test;
+mod issue_unmerge_test;
 mod issues_api_test;
 mod list_indexes_test;
 mod list_scale_test;

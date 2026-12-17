@@ -587,7 +587,9 @@
       "resolvedByAgeHours": "{count} 時間アクティビティがなかったためこのイシューを解決済みにしました",
       "resolvedByAgeDays": "{count} 日間アクティビティがなかったためこのイシューを解決済みにしました",
       "viaPlugin": "{plugin} 経由",
-      "merged": "{count, plural, other {# 件のイシューをこのイシューにマージしました}}"
+      "merged": "{count, plural, other {# 件のイシューをこのイシューにマージしました}}",
+      "unmergedTo": "{count, plural, other {# 件のハッシュを {shortId} に移動しました}}",
+      "unmergedFrom": "この課題を {shortId} から分離しました"
     },
     "issueStatus": {
       "new": "新規",
@@ -670,7 +672,8 @@
       "replays": "リプレイ",
       "activity": "アクティビティ",
       "resolvedInNextRelease": "次のリリースで",
-      "resolvedInRelease": "{version} で"
+      "resolvedInRelease": "{version} で",
+      "hashes": "グループ化ハッシュ"
     },
     "resolveInRelease": {
       "title": "リリースで解決済みにする",
@@ -691,6 +694,13 @@
       "cancel": "キャンセル",
       "confirm": "マージ",
       "merging": "マージ中..."
+    },
+    "hashes": {
+      "select": "このハッシュを選択",
+      "unmerge": "マージ解除",
+      "unmerging": "マージ解除中…",
+      "unmerged": "{count, plural, other {# 件のハッシュを新しい課題に移動しました}}",
+      "unmergeFailed": "マージを解除できませんでした"
     }
   },
   "roles": {

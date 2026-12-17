@@ -50,6 +50,7 @@ function eventReads(projectId: number, issueId: string, eventId: string) {
     stats30d: issueQueries.stats(projectId, issueId, '30d'),
     aggregates: issueQueries.aggregates(projectId, issueId),
     activity: issueQueries.activity(projectId, issueId),
+    hashes: issueQueries.hashes(projectId, issueId),
     code: githubQueries.issue(projectId, issueId),
     members: userQueries.members(projectId),
   };
@@ -81,6 +82,7 @@ export const Route = createFileRoute(
     void queryClient.query(reads.stats30d).catch(noop);
     void queryClient.query(reads.aggregates).catch(noop);
     void queryClient.query(reads.activity).catch(noop);
+    void queryClient.query(reads.hashes).catch(noop);
     void queryClient.query(reads.code).catch(noop);
     startIfAllowed(
       queryClient,
@@ -167,6 +169,7 @@ function EventView() {
       connected={repository !== null}
       members={members}
       me={me}
+      editable={permissions.can('issues', 'update', projectId)}
     />
   );
   const sourceUrl = repository
