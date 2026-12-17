@@ -496,7 +496,8 @@
       "markSpam": "Marchează ca spam",
       "moveToInbox": "Mută în inbox",
       "resolveInCurrentRelease": "Rezolvă în versiunea curentă",
-      "resolveInAnotherRelease": "Rezolvă în altă versiune…"
+      "resolveInAnotherRelease": "Rezolvă în altă versiune…",
+      "merge": "Combină"
     },
     "archiveMenu": {
       "label": "Alte moduri de arhivare",
@@ -523,7 +524,8 @@
       "deleteManyFailed": "Ștergerea problemelor a eșuat",
       "bookmarkFailed": "Actualizarea favoritelor a eșuat",
       "subscriptionFailed": "Actualizarea abonării a eșuat",
-      "priorityFailed": "Actualizarea priorității a eșuat"
+      "priorityFailed": "Actualizarea priorității a eșuat",
+      "mergeFailed": "Combinarea problemelor a eșuat"
     },
     "selectedCount": "{count, plural, one {# selectată} few {# selectate} other {# de selectate}}",
     "clearSelection": "Golește selecția",
@@ -584,7 +586,8 @@
       "resolvedByAge": "a rezolvat această problemă din cauza inactivității",
       "resolvedByAgeHours": "a rezolvat această problemă după {count, plural, one {# oră} few {# ore} other {# de ore}} de inactivitate",
       "resolvedByAgeDays": "a rezolvat această problemă după {count, plural, one {# zi} few {# zile} other {# de zile}} de inactivitate",
-      "viaPlugin": "prin {plugin}"
+      "viaPlugin": "prin {plugin}",
+      "merged": "{count, plural, one {a combinat # problemă în aceasta} few {a combinat # probleme în aceasta} other {a combinat # de probleme în aceasta}}"
     },
     "issueStatus": {
       "new": "Nouă",
@@ -681,6 +684,13 @@
       "searchPlaceholder": "Filtrează după versiune",
       "loadFailed": "Versiunile nu au putut fi încărcate",
       "noMatch": "Nicio versiune nu se potrivește."
+    },
+    "mergeDialog": {
+      "title": "{count, plural, one {Combini # problemă?} few {Combini # probleme?} other {Combini # de probleme?}}",
+      "description": "Problema cu cele mai multe evenimente preia evenimentele și gruparea celorlalte, astfel încât evenimentele lor viitoare ajung la ea. Celelalte sunt șterse.",
+      "cancel": "Anulează",
+      "confirm": "Combină",
+      "merging": "Se combină..."
     }
   },
   "roles": {

@@ -1582,6 +1582,17 @@ export type IssueLink = {
 };
 
 /**
+ * Body of the bulk mutation of a project's issues. Only `merge` is served
+ * here; the dashboard's own endpoints change status and priority.
+ */
+export type IssueMutation = {
+    /**
+     * `1` or `true` merges the issues named by `id` into one.
+     */
+    merge?: boolean | null;
+};
+
+/**
  * Triage priority of an issue.
  */
 export type IssuePriority = 'low' | 'medium' | 'high';
@@ -1870,6 +1881,22 @@ export type MemberRole = {
      */
     inherited: boolean;
     name: string;
+};
+
+/**
+ * Merge request: the issues to fold into one. The one with the most events
+ * becomes the primary, as in Sentry.
+ */
+export type MergeIssues = {
+    ids: Array<string>;
+};
+
+/**
+ * What a merge did: the issue the others went into, and those others.
+ */
+export type MergeOutcome = {
+    children: Array<string>;
+    parent: string;
 };
 
 /**
@@ -3607,6 +3634,19 @@ export type SentryIssueDetails = SentryIssue & {
     firstRelease: SentryRelease | null;
     lastRelease: SentryRelease | null;
     userReportCount: number;
+};
+
+export type SentryMerge = {
+    children: Array<string>;
+    parent: string;
+};
+
+/**
+ * What a merge answers (`handle_merge`): the issue the others went into,
+ * and those others, by their numeric ids.
+ */
+export type SentryMergeResponse = {
+    merge: SentryMerge;
 };
 
 /**
@@ -5978,6 +6018,53 @@ export type SentryListIssuesResponses = {
 };
 
 export type SentryListIssuesResponse = SentryListIssuesResponses[keyof SentryListIssuesResponses];
+
+export type SentryMutateIssuesData = {
+    body: IssueMutation;
+    path: {
+        /**
+         * Organization slug (synthetic — accepted and ignored)
+         */
+        org_slug: string;
+        /**
+         * Project slug
+         */
+        project_slug: string;
+    };
+    query: {
+        /**
+         * Issue ids (`numeric_id`), repeated
+         */
+        id: Array<string>;
+    };
+    url: '/api/0/projects/{org_slug}/{project_slug}/issues/';
+};
+
+export type SentryMutateIssuesErrors = {
+    /**
+     * No merge asked, fewer than two issues, or a non-error issue
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+};
+
+export type SentryMutateIssuesError = SentryMutateIssuesErrors[keyof SentryMutateIssuesErrors];
+
+export type SentryMutateIssuesResponses = {
+    /**
+     * The issue they were merged into, and those merged
+     */
+    200: SentryMergeResponse;
+};
+
+export type SentryMutateIssuesResponse = SentryMutateIssuesResponses[keyof SentryMutateIssuesResponses];
 
 export type ReleasesListInProjectData = {
     body?: never;
@@ -9085,6 +9172,44 @@ export type IssuesBulkUpdateResponses = {
 };
 
 export type IssuesBulkUpdateResponse = IssuesBulkUpdateResponses[keyof IssuesBulkUpdateResponses];
+
+export type IssuesMergeData = {
+    body: MergeIssues;
+    path: {
+        /**
+         * Project ID
+         */
+        project_id: number;
+    };
+    query?: never;
+    url: '/api/projects/{project_id}/issues/merge';
+};
+
+export type IssuesMergeErrors = {
+    /**
+     * Fewer than two issues of the project, a non-error issue, or too many ids
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Project not found
+     */
+    404: ErrorResponse;
+};
+
+export type IssuesMergeError = IssuesMergeErrors[keyof IssuesMergeErrors];
+
+export type IssuesMergeResponses = {
+    /**
+     * The issue they were merged into, and those merged
+     */
+    200: MergeOutcome;
+};
+
+export type IssuesMergeResponse = IssuesMergeResponses[keyof IssuesMergeResponses];
 
 export type IssuesDeleteData = {
     body?: never;

@@ -114,6 +114,11 @@ function describe(entry: ActivityEntry, t: Translate): string {
     }
     case 'first_seen':
       return t('activity.firstSeen');
+    // The issues merged into this one, kept here since they are gone.
+    case 'merge':
+      return t('activity.merged', {
+        count: Array.isArray(d.issues) ? d.issues.length : 0,
+      });
     default:
       return entry.type.replace(/_/g, ' ');
   }

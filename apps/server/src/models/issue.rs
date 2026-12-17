@@ -451,6 +451,21 @@ impl BulkDeleteIssues {
     }
 }
 
+/// Merge request: the issues to fold into one. The one with the most events
+/// becomes the primary, as in Sentry.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct MergeIssues {
+    #[schemars(description = "Issue IDs to merge, at least two")]
+    pub ids: Vec<Uuid>,
+}
+
+impl MergeIssues {
+    /// Rejects the request if `ids` exceeds [`MAX_BULK_IDS`].
+    pub fn validate_size(&self) -> AppResult<()> {
+        validate_bulk_ids_size(&self.ids)
+    }
+}
 impl UpdateIssueState {
     /// Validates the requested substatus, if present, against the canonical
     /// set of allowed values (Sentry-compatible).

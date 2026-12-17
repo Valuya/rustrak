@@ -496,7 +496,8 @@
       "markSpam": "标记为垃圾",
       "moveToInbox": "移回收件箱",
       "resolveInCurrentRelease": "在当前版本中解决",
-      "resolveInAnotherRelease": "在其他版本中解决…"
+      "resolveInAnotherRelease": "在其他版本中解决…",
+      "merge": "合并"
     },
     "archiveMenu": {
       "label": "更多存档方式",
@@ -523,7 +524,8 @@
       "deleteManyFailed": "批量删除问题失败",
       "bookmarkFailed": "更新收藏失败",
       "subscriptionFailed": "更新订阅失败",
-      "priorityFailed": "更新优先级失败"
+      "priorityFailed": "更新优先级失败",
+      "mergeFailed": "合并问题失败"
     },
     "selectedCount": "已选择 {count} 项",
     "clearSelection": "清除选择",
@@ -584,7 +586,8 @@
       "resolvedByAge": "因无活动解决了此问题",
       "resolvedByAgeHours": "在 {count} 小时无活动后解决了此问题",
       "resolvedByAgeDays": "在 {count} 天无活动后解决了此问题",
-      "viaPlugin": "通过 {plugin}"
+      "viaPlugin": "通过 {plugin}",
+      "merged": "{count, plural, other {将 # 个问题合并到此问题}}"
     },
     "issueStatus": {
       "new": "新出现",
@@ -681,6 +684,13 @@
       "searchPlaceholder": "按版本筛选",
       "loadFailed": "无法加载版本",
       "noMatch": "没有匹配的版本。"
+    },
+    "mergeDialog": {
+      "title": "{count, plural, other {合并 # 个问题？}}",
+      "description": "事件最多的问题会接收其他问题的事件和分组，之后它们的新事件都会归入该问题。其他问题将被删除。",
+      "cancel": "取消",
+      "confirm": "合并",
+      "merging": "正在合并..."
     }
   },
   "roles": {

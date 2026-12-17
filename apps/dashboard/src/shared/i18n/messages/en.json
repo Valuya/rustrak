@@ -496,7 +496,8 @@
       "markSpam": "Mark as spam",
       "moveToInbox": "Move to inbox",
       "resolveInCurrentRelease": "Resolve in current release",
-      "resolveInAnotherRelease": "Resolve in another release…"
+      "resolveInAnotherRelease": "Resolve in another release…",
+      "merge": "Merge"
     },
     "archiveMenu": {
       "label": "More ways to archive",
@@ -523,7 +524,8 @@
       "deleteManyFailed": "Failed to delete issues",
       "bookmarkFailed": "Failed to update bookmark",
       "subscriptionFailed": "Failed to update subscription",
-      "priorityFailed": "Failed to update priority"
+      "priorityFailed": "Failed to update priority",
+      "mergeFailed": "Failed to merge issues"
     },
     "selectedCount": "{count, plural, =1 {# selected} other {# selected}}",
     "clearSelection": "Clear selection",
@@ -584,7 +586,8 @@
       "resolvedByAge": "resolved this issue due to inactivity",
       "resolvedByAgeHours": "resolved this issue after {count, plural, one {# hour} other {# hours}} of inactivity",
       "resolvedByAgeDays": "resolved this issue after {count, plural, one {# day} other {# days}} of inactivity",
-      "viaPlugin": "via {plugin}"
+      "viaPlugin": "via {plugin}",
+      "merged": "{count, plural, =1 {merged # issue into this issue} other {merged # issues into this issue}}"
     },
     "issueStatus": {
       "new": "New",
@@ -681,6 +684,13 @@
       "searchPlaceholder": "Filter by version",
       "loadFailed": "Could not load the releases",
       "noMatch": "No release matches."
+    },
+    "mergeDialog": {
+      "title": "{count, plural, other {Merge # issues?}}",
+      "description": "The issue with the most events keeps the others' events and grouping, so their next events land in it. The others are deleted.",
+      "cancel": "Cancel",
+      "confirm": "Merge",
+      "merging": "Merging..."
     }
   },
   "roles": {

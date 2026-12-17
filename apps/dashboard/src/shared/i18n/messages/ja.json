@@ -496,7 +496,8 @@
       "markSpam": "スパムとしてマーク",
       "moveToInbox": "受信トレイに移動",
       "resolveInCurrentRelease": "現在のリリースで解決済みにする",
-      "resolveInAnotherRelease": "別のリリースで解決済みにする…"
+      "resolveInAnotherRelease": "別のリリースで解決済みにする…",
+      "merge": "マージ"
     },
     "archiveMenu": {
       "label": "その他のアーカイブ方法",
@@ -523,7 +524,8 @@
       "deleteManyFailed": "複数のイシューの削除に失敗しました",
       "bookmarkFailed": "ブックマークの更新に失敗しました",
       "subscriptionFailed": "購読の更新に失敗しました",
-      "priorityFailed": "優先度の更新に失敗しました"
+      "priorityFailed": "優先度の更新に失敗しました",
+      "mergeFailed": "イシューのマージに失敗しました"
     },
     "selectedCount": "{count} 件選択中",
     "clearSelection": "選択をクリア",
@@ -584,7 +586,8 @@
       "resolvedByAge": "アクティビティがないためこのイシューを解決済みにしました",
       "resolvedByAgeHours": "{count} 時間アクティビティがなかったためこのイシューを解決済みにしました",
       "resolvedByAgeDays": "{count} 日間アクティビティがなかったためこのイシューを解決済みにしました",
-      "viaPlugin": "{plugin} 経由"
+      "viaPlugin": "{plugin} 経由",
+      "merged": "{count, plural, other {# 件のイシューをこのイシューにマージしました}}"
     },
     "issueStatus": {
       "new": "新規",
@@ -681,6 +684,13 @@
       "searchPlaceholder": "バージョンでフィルター",
       "loadFailed": "リリースを読み込めませんでした",
       "noMatch": "一致するリリースがありません。"
+    },
+    "mergeDialog": {
+      "title": "{count, plural, other {# 件のイシューをマージしますか？}}",
+      "description": "イベント数が最も多いイシューが他のイシューのイベントとグルーピングを引き継ぎ、以後のイベントもそこに入ります。他のイシューは削除されます。",
+      "cancel": "キャンセル",
+      "confirm": "マージ",
+      "merging": "マージ中..."
     }
   },
   "roles": {

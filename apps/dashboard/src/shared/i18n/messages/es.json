@@ -496,7 +496,8 @@
       "markSpam": "Marcar como spam",
       "moveToInbox": "Mover a la bandeja de entrada",
       "resolveInCurrentRelease": "Resolver en la release actual",
-      "resolveInAnotherRelease": "Resolver en otra release…"
+      "resolveInAnotherRelease": "Resolver en otra release…",
+      "merge": "Fusionar"
     },
     "archiveMenu": {
       "label": "Más formas de archivar",
@@ -523,7 +524,8 @@
       "deleteManyFailed": "No se pudieron eliminar los problemas",
       "bookmarkFailed": "No se pudo actualizar el marcador",
       "subscriptionFailed": "No se pudo actualizar la suscripción",
-      "priorityFailed": "No se pudo actualizar la prioridad"
+      "priorityFailed": "No se pudo actualizar la prioridad",
+      "mergeFailed": "No se pudieron fusionar los problemas"
     },
     "selectedCount": "{count, plural, =1 {# seleccionado} other {# seleccionados}}",
     "clearSelection": "Borrar selección",
@@ -584,7 +586,8 @@
       "resolvedByAge": "resolvió este issue por inactividad",
       "resolvedByAgeHours": "resolvió este issue tras {count, plural, one {# hora} other {# horas}} de inactividad",
       "resolvedByAgeDays": "resolvió este issue tras {count, plural, one {# día} other {# días}} de inactividad",
-      "viaPlugin": "vía {plugin}"
+      "viaPlugin": "vía {plugin}",
+      "merged": "{count, plural, =1 {fusionó # problema en este} other {fusionó # problemas en este}}"
     },
     "issueStatus": {
       "new": "Nuevo",
@@ -681,6 +684,13 @@
       "searchPlaceholder": "Filtrar por versión",
       "loadFailed": "No se pudieron cargar las releases",
       "noMatch": "Ninguna release coincide."
+    },
+    "mergeDialog": {
+      "title": "{count, plural, other {¿Fusionar # problemas?}}",
+      "description": "El problema con más eventos conserva los eventos y la agrupación de los demás, así que sus próximos eventos llegarán a él. Los demás se eliminan.",
+      "cancel": "Cancelar",
+      "confirm": "Fusionar",
+      "merging": "Fusionando..."
     }
   },
   "roles": {
