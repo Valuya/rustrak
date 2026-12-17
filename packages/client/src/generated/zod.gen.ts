@@ -897,6 +897,14 @@ export const zIssueLink = z.object({
 });
 
 /**
+ * Body of the bulk mutation of a project's issues. Only `merge` is served
+ * here; the dashboard's own endpoints change status and priority.
+ */
+export const zIssueMutation = z.object({
+    merge: z.nullish(z.boolean())
+});
+
+/**
  * Triage priority of an issue.
  */
 export const zIssuePriority = z.enum([
@@ -1162,6 +1170,22 @@ export const zMemberRole = z.object({
     id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
     inherited: z.boolean(),
     name: z.string()
+});
+
+/**
+ * Merge request: the issues to fold into one. The one with the most events
+ * becomes the primary, as in Sentry.
+ */
+export const zMergeIssues = z.object({
+    ids: z.array(z.uuid())
+});
+
+/**
+ * What a merge did: the issue the others went into, and those others.
+ */
+export const zMergeOutcome = z.object({
+    children: z.array(z.uuid()),
+    parent: z.uuid()
 });
 
 /**
@@ -2346,6 +2370,19 @@ export const zSentryGroupProject = z.object({
     name: z.string(),
     platform: z.nullable(z.string()),
     slug: z.string()
+});
+
+export const zSentryMerge = z.object({
+    children: z.array(z.string()),
+    parent: z.string()
+});
+
+/**
+ * What a merge answers (`handle_merge`): the issue the others went into,
+ * and those others, by their numeric ids.
+ */
+export const zSentryMergeResponse = z.object({
+    merge: zSentryMerge
 });
 
 /**
@@ -3893,6 +3930,22 @@ export const zSentryListIssuesQuery = z.object({
  */
 export const zSentryListIssuesResponse = z.array(zSentryIssue);
 
+export const zSentryMutateIssuesBody = zIssueMutation;
+
+export const zSentryMutateIssuesPath = z.object({
+    org_slug: z.string(),
+    project_slug: z.string()
+});
+
+export const zSentryMutateIssuesQuery = z.object({
+    id: z.array(z.string())
+});
+
+/**
+ * The issue they were merged into, and those merged
+ */
+export const zSentryMutateIssuesResponse = zSentryMergeResponse;
+
 export const zReleasesListInProjectPath = z.object({
     org_slug: z.string(),
     project_slug: z.string()
@@ -4810,6 +4863,17 @@ export const zIssuesBulkUpdatePath = z.object({
  * Number of issues updated
  */
 export const zIssuesBulkUpdateResponse = zBulkUpdateResponse;
+
+export const zIssuesMergeBody = zMergeIssues;
+
+export const zIssuesMergePath = z.object({
+    project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }))
+});
+
+/**
+ * The issue they were merged into, and those merged
+ */
+export const zIssuesMergeResponse = zMergeOutcome;
 
 export const zIssuesDeletePath = z.object({
     project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),

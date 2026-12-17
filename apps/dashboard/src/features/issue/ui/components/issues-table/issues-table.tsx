@@ -45,6 +45,7 @@ import { useStableFormatter } from '@/shared/ui/hooks/use-stable-formatter';
 import { useToastFailure } from '@/shared/ui/hooks/use-toast-failure';
 import { DeleteIssuesDialog } from './delete-issues-dialog';
 import { type Assignable, issueColumns } from './issue-columns';
+import { MergeIssuesDialog } from './merge-issues-dialog';
 
 /** One empty list, so the table's data is stable while the first page loads. */
 const NO_ISSUES: IssueResponse[] = [];
@@ -118,6 +119,7 @@ export function IssuesTable({
   const format = useStableFormatter();
   const router = useRouter();
   const [deleting, setDeleting] = useState<IssueResponse[] | null>(null);
+  const [merging, setMerging] = useState<IssueResponse[] | null>(null);
   const permissions = usePermissionsLater();
   // Across projects, a row's own project decides its menu, and the batch
   // actions show when any listed project allows them: the server refuses
@@ -271,6 +273,7 @@ export function IssuesTable({
             disabled={isPending}
             apply={apply}
             onDelete={setDeleting}
+            onMerge={setMerging}
             priorityItems={priorityItems}
             assignItems={assignItems}
             canUpdate={canUpdate}
@@ -278,6 +281,12 @@ export function IssuesTable({
             view={view}
           />
         }
+      />
+
+      <MergeIssuesDialog
+        issues={merging}
+        onClose={() => setMerging(null)}
+        onMerged={() => table.resetRowSelection()}
       />
 
       <DeleteIssuesDialog
@@ -443,6 +452,7 @@ function BulkActions({
   disabled,
   apply,
   onDelete,
+  onMerge,
   priorityItems,
   assignItems,
   canUpdate,
@@ -457,6 +467,8 @@ function BulkActions({
   disabled: boolean;
   apply: (issues: IssueResponse[], change: Change) => void;
   onDelete: (issues: IssueResponse[]) => void;
+  /** Asks to merge the batch; the server refuses fewer than two issues. */
+  onMerge: (issues: IssueResponse[]) => void;
   priorityItems: (issues: Pick) => MenuAction[];
   assignItems: (issues: Pick) => MenuAction[];
 }) {
@@ -534,6 +546,14 @@ function BulkActions({
               </Button>
             }
           />
+          <Button
+            size="xs"
+            variant="secondary"
+            disabled={disabled}
+            onClick={() => onMerge(selected())}
+          >
+            {t('actions.merge')}
+          </Button>
         </>
       ) : null}
       {canDelete ? (

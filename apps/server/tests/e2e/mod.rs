@@ -9,3 +9,8 @@ mod crash_test;
 #[cfg(all(feature = "sqlite", unix))]
 mod sentry_cli_test;
 mod sentry_sdk_test;
+// The merge's own SQL differs by backend (row locks, upserts): its tests run
+// here too, the one suite CI builds against PostgreSQL.
+#[cfg(feature = "postgres")]
+#[path = "../integration/issue_merge_test.rs"]
+mod issue_merge_test;

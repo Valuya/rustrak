@@ -496,7 +496,8 @@
       "markSpam": "Marquer comme spam",
       "moveToInbox": "Remettre dans la boîte de réception",
       "resolveInCurrentRelease": "Résoudre dans la version actuelle",
-      "resolveInAnotherRelease": "Résoudre dans une autre version…"
+      "resolveInAnotherRelease": "Résoudre dans une autre version…",
+      "merge": "Fusionner"
     },
     "archiveMenu": {
       "label": "Autres façons d'archiver",
@@ -523,7 +524,8 @@
       "deleteManyFailed": "Échec de la suppression des problèmes",
       "bookmarkFailed": "Échec de la mise à jour du signet",
       "subscriptionFailed": "Échec de la mise à jour de l’abonnement",
-      "priorityFailed": "Échec de la mise à jour de la priorité"
+      "priorityFailed": "Échec de la mise à jour de la priorité",
+      "mergeFailed": "Échec de la fusion des problèmes"
     },
     "selectedCount": "{count, plural, =1 {# sélectionné} other {# sélectionnés}}",
     "clearSelection": "Effacer la sélection",
@@ -584,7 +586,8 @@
       "resolvedByAge": "a résolu ce problème pour inactivité",
       "resolvedByAgeHours": "a résolu ce problème après {count, plural, one {# heure} other {# heures}} d'inactivité",
       "resolvedByAgeDays": "a résolu ce problème après {count, plural, one {# jour} other {# jours}} d'inactivité",
-      "viaPlugin": "via {plugin}"
+      "viaPlugin": "via {plugin}",
+      "merged": "{count, plural, =1 {a fusionné # problème dans celui-ci} other {a fusionné # problèmes dans celui-ci}}"
     },
     "issueStatus": {
       "new": "Nouveau",
@@ -675,6 +678,13 @@
       "searchPlaceholder": "Filtrer par version",
       "loadFailed": "Impossible de charger les versions",
       "noMatch": "Aucune version ne correspond."
+    },
+    "mergeDialog": {
+      "title": "{count, plural, other {Fusionner # problèmes ?}}",
+      "description": "Le problème qui a le plus d'événements reprend les événements et le regroupement des autres : leurs prochains événements arriveront dans celui-ci. Les autres sont supprimés.",
+      "cancel": "Annuler",
+      "confirm": "Fusionner",
+      "merging": "Fusion..."
     }
   },
   "roles": {
