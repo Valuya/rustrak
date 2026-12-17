@@ -187,20 +187,8 @@ export function IssuesTable({
   // On `mutate`, not here: spread here they would replace the factory's
   // `onSuccess`, which drops the deleted issues from the cache.
   const bulkDelete = useMutation(issueMutations.bulkDelete());
-  // As `bulkDelete`: its callbacks go on `mutate`.
-  const merge = useMutation(issueMutations.merge());
-  const merged = {
-    onSuccess: () => {
-      table.resetRowSelection();
-      setMerging(null);
-    },
-    onError: (error: ApiError) => toastFailure(t('toasts.mergeFailed'), error),
-  };
   const isPending =
-    bulkUpdate.isPending ||
-    assign.isPending ||
-    bulkDelete.isPending ||
-    merge.isPending;
+    bulkUpdate.isPending || assign.isPending || bulkDelete.isPending;
 
   // Status and priority go in one request per project; an assignment is one
   // per issue.
@@ -296,15 +284,9 @@ export function IssuesTable({
       />
 
       <MergeIssuesDialog
-        open={merging !== null}
-        onOpenChange={(open) => {
-          if (!open) setMerging(null);
-        }}
-        count={merging?.length ?? 0}
-        isPending={isPending}
-        onConfirm={() => {
-          if (merging) merge.mutate(merging, merged);
-        }}
+        issues={merging}
+        onClose={() => setMerging(null)}
+        onMerged={() => table.resetRowSelection()}
       />
 
       <DeleteIssuesDialog
