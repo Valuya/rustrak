@@ -141,8 +141,9 @@ export const issueMutations = {
       },
       // The merged issues are gone: drop them before the lists refetch.
       onSuccess: (outcome, issues, _result, { client }) => {
+        const merged = new Set(outcome.children);
         for (const { id, project_id } of issues) {
-          if (outcome.children.includes(id)) {
+          if (merged.has(id)) {
             client.removeQueries({
               queryKey: issueQueries.one(project_id, id),
             });
