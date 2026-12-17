@@ -8,6 +8,7 @@ import { RailBlock } from '@rustrak/ui';
 import { useQuery } from '@tanstack/react-query';
 import { IssueCodeBlock } from '@/features/github/ui/components/issue-code-block';
 import { IssueActivity } from '@/features/issue/ui/components/issue-activity';
+import { IssueHashes } from '@/features/issue/ui/components/issue-hashes';
 import {
   type Assignable,
   IssueProperties,
@@ -34,6 +35,7 @@ export function EventRail({
   connected,
   members,
   me,
+  editable,
 }: {
   projectId: number;
   issueId: string;
@@ -46,6 +48,8 @@ export function EventRail({
   connected: boolean;
   members: Assignable[];
   me: number;
+  /** Whether the reader may change the issue. */
+  editable: boolean;
 }) {
   const t = useTranslations('issues');
   // Who made a change through a plugin, by its name: already read for the
@@ -85,6 +89,12 @@ export function EventRail({
           />
         </RailBlock>
       ) : null}
+
+      <IssueHashes
+        projectId={projectId}
+        issueId={issueId}
+        editable={editable}
+      />
 
       <RailBlock title={t('detail.activity')}>
         <IssueActivity

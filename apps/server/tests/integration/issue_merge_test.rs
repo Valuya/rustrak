@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 /// Digests an error event of type `exception_type` at `at`, in
 /// `environment`. Returns its issue id.
-async fn ingest(
+pub(crate) async fn ingest(
     pool: &DbPool,
     project_id: i32,
     exception_type: &str,
@@ -68,7 +68,7 @@ async fn ingest(
         .expect("event has an issue")
 }
 
-async fn create_project(pool: &DbPool, name: &str) -> Project {
+pub(crate) async fn create_project(pool: &DbPool, name: &str) -> Project {
     ProjectService::create(
         pool,
         CreateProject {
@@ -81,7 +81,7 @@ async fn create_project(pool: &DbPool, name: &str) -> Project {
     .unwrap()
 }
 
-async fn create_token(pool: &DbPool) -> String {
+pub(crate) async fn create_token(pool: &DbPool) -> String {
     AuthTokenService::create(pool, CreateAuthToken::default())
         .await
         .unwrap()
@@ -89,7 +89,7 @@ async fn create_token(pool: &DbPool) -> String {
 }
 
 /// Sends `request` with the token and returns its status and JSON body.
-async fn call(pool: &DbPool, token: &str, request: test::TestRequest) -> (u16, Value) {
+pub(crate) async fn call(pool: &DbPool, token: &str, request: test::TestRequest) -> (u16, Value) {
     let app = crate::common::app(pool).await;
     let response = test::call_service(
         &app,
@@ -103,7 +103,12 @@ async fn call(pool: &DbPool, token: &str, request: test::TestRequest) -> (u16, V
     (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
 }
 
-async fn merge(pool: &DbPool, token: &str, project_id: i32, ids: &[Uuid]) -> (u16, Value) {
+pub(crate) async fn merge(
+    pool: &DbPool,
+    token: &str,
+    project_id: i32,
+    ids: &[Uuid],
+) -> (u16, Value) {
     call(
         pool,
         token,

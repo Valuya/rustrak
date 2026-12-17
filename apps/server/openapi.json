@@ -215,6 +215,89 @@
         ]
       }
     },
+    "/api/0/issues/{issue_id}/hashes/": {
+      "delete": {
+        "tags": [
+          "Sentry API"
+        ],
+        "summary": "Moves the grouping hashes named by `id` to a new issue (Sentry's\n`GroupHashesEndpoint.delete`). Sentry answers 202 and unmerges in the\nbackground; here it is done when the answer comes.",
+        "operationId": "sentry.unmergeHashes",
+        "parameters": [
+          {
+            "name": "issue_id",
+            "in": "path",
+            "description": "Issue id (`numeric_id`)",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "description": "Grouping hashes to unmerge, repeated",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The hashes are in a new issue"
+          },
+          "400": {
+            "description": "No hash, a hash of another issue, every hash of the issue, or no event left for them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/0/organizations/": {
       "get": {
         "tags": [
@@ -9956,6 +10039,94 @@
                   "items": {
                     "$ref": "#/components/schemas/IssueTagValue"
                   }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{project_id}/issues/{issue_id}/unmerge": {
+      "post": {
+        "tags": [
+          "Issues"
+        ],
+        "summary": "Moves some of an issue's grouping hashes to a new issue, as Sentry's\nunmerge: their events go with them, and so do their next ones.",
+        "operationId": "issues.unmerge",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "issue_id",
+            "in": "path",
+            "description": "Issue ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnmergeIssue"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The issue the hashes left, and the new one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnmergeOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No hash, a hash of another issue, every hash of the issue, or no event left for them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -33365,6 +33536,39 @@
           }
         },
         "additionalProperties": false
+      },
+      "UnmergeIssue": {
+        "type": "object",
+        "description": "Unmerge request: the grouping hashes (`grouping_key_hash`, as\n`GET .../hashes` lists them) to move to a new issue.",
+        "required": [
+          "hashes"
+        ],
+        "properties": {
+          "hashes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "UnmergeOutcome": {
+        "type": "object",
+        "description": "What an unmerge did: the issue the hashes left, and the new one.",
+        "required": [
+          "source",
+          "destination"
+        ],
+        "properties": {
+          "destination": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
       },
       "UpdateAlertIntegration": {
         "type": "object",

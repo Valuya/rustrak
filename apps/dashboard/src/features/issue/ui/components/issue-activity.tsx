@@ -119,6 +119,14 @@ function describe(entry: ActivityEntry, t: Translate): string {
       return t('activity.merged', {
         count: Array.isArray(d.issues) ? d.issues.length : 0,
       });
+    // Hashes split off to a new issue, and that issue's first line.
+    case 'unmerge_source':
+      return t('activity.unmergedTo', {
+        count: Array.isArray(d.fingerprints) ? d.fingerprints.length : 0,
+        shortId: String(d.shortId ?? ''),
+      });
+    case 'unmerge_destination':
+      return t('activity.unmergedFrom', { shortId: String(d.shortId ?? '') });
     default:
       return entry.type.replace(/_/g, ' ');
   }

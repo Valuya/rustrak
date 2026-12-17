@@ -3177,6 +3177,22 @@ export const zPluginSummary = z.object({
 });
 
 /**
+ * Unmerge request: the grouping hashes (`grouping_key_hash`, as
+ * `GET .../hashes` lists them) to move to a new issue.
+ */
+export const zUnmergeIssue = z.object({
+    hashes: z.array(z.string())
+});
+
+/**
+ * What an unmerge did: the issue the hashes left, and the new one.
+ */
+export const zUnmergeOutcome = z.object({
+    destination: z.uuid(),
+    source: z.uuid()
+});
+
+/**
  * DTO for updating an alert integration
  */
 export const zUpdateAlertIntegration = z.object({
@@ -3698,6 +3714,14 @@ export const zSentryGetLatestEventPath = z.object({
  * The issue's latest event
  */
 export const zSentryGetLatestEventResponse = zSentryEvent;
+
+export const zSentryUnmergeHashesPath = z.object({
+    issue_id: z.string().check(z.regex(/^[0-9]+$/))
+});
+
+export const zSentryUnmergeHashesQuery = z.object({
+    id: z.array(z.string())
+});
 
 /**
  * The synthetic organization
@@ -5125,6 +5149,18 @@ export const zIssuesGetTagValuesPath = z.object({
  * Distinct values for the tag key, one entry per value (Sentry-compatible: a bare list, not wrapped)
  */
 export const zIssuesGetTagValuesResponse = z.array(zIssueTagValue);
+
+export const zIssuesUnmergeBody = zUnmergeIssue;
+
+export const zIssuesUnmergePath = z.object({
+    project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    issue_id: z.uuid()
+});
+
+/**
+ * The issue the hashes left, and the new one
+ */
+export const zIssuesUnmergeResponse = zUnmergeOutcome;
 
 export const zIssuesListUserReportsPath = z.object({
     project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),

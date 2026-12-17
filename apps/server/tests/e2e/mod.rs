@@ -14,3 +14,6 @@ mod sentry_sdk_test;
 #[cfg(feature = "postgres")]
 #[path = "../integration/issue_merge_test.rs"]
 mod issue_merge_test;
+#[cfg(feature = "postgres")]
+#[path = "../integration/issue_unmerge_test.rs"]
+mod issue_unmerge_test;

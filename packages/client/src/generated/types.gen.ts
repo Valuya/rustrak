@@ -4449,6 +4449,22 @@ export type UiWidget = {
 };
 
 /**
+ * Unmerge request: the grouping hashes (`grouping_key_hash`, as
+ * `GET .../hashes` lists them) to move to a new issue.
+ */
+export type UnmergeIssue = {
+    hashes: Array<string>;
+};
+
+/**
+ * What an unmerge did: the issue the hashes left, and the new one.
+ */
+export type UnmergeOutcome = {
+    destination: string;
+    source: string;
+};
+
+/**
  * DTO for updating an alert integration
  */
 export type UpdateAlertIntegration = {
@@ -5135,6 +5151,51 @@ export type SentryGetLatestEventResponses = {
 };
 
 export type SentryGetLatestEventResponse = SentryGetLatestEventResponses[keyof SentryGetLatestEventResponses];
+
+export type SentryUnmergeHashesData = {
+    body?: never;
+    path: {
+        /**
+         * Issue id (`numeric_id`)
+         */
+        issue_id: string;
+    };
+    query: {
+        /**
+         * Grouping hashes to unmerge, repeated
+         */
+        id: Array<string>;
+    };
+    url: '/api/0/issues/{issue_id}/hashes/';
+};
+
+export type SentryUnmergeHashesErrors = {
+    /**
+     * No hash, a hash of another issue, every hash of the issue, or no event left for them
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+};
+
+export type SentryUnmergeHashesError = SentryUnmergeHashesErrors[keyof SentryUnmergeHashesErrors];
+
+export type SentryUnmergeHashesResponses = {
+    /**
+     * The hashes are in a new issue
+     */
+    202: unknown;
+};
 
 export type SentryListOrganizationsData = {
     body?: never;
@@ -10021,6 +10082,48 @@ export type IssuesGetTagValuesResponses = {
 };
 
 export type IssuesGetTagValuesResponse = IssuesGetTagValuesResponses[keyof IssuesGetTagValuesResponses];
+
+export type IssuesUnmergeData = {
+    body: UnmergeIssue;
+    path: {
+        /**
+         * Project ID
+         */
+        project_id: number;
+        /**
+         * Issue ID
+         */
+        issue_id: string;
+    };
+    query?: never;
+    url: '/api/projects/{project_id}/issues/{issue_id}/unmerge';
+};
+
+export type IssuesUnmergeErrors = {
+    /**
+     * No hash, a hash of another issue, every hash of the issue, or no event left for them
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+};
+
+export type IssuesUnmergeError = IssuesUnmergeErrors[keyof IssuesUnmergeErrors];
+
+export type IssuesUnmergeResponses = {
+    /**
+     * The issue the hashes left, and the new one
+     */
+    200: UnmergeOutcome;
+};
+
+export type IssuesUnmergeResponse = IssuesUnmergeResponses[keyof IssuesUnmergeResponses];
 
 export type IssuesListUserReportsData = {
     body?: never;

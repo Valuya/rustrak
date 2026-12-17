@@ -433,6 +433,7 @@ Every method, grouped as it hangs off the client.
 | `issues.merge({ path, body })` | `POST /api/projects/{project_id}/issues/merge` | Merges issues into one, as Sentry's Merge: the one with the most events takes the others' events, grouping keys and counts, and they are deleted. |
 | `issues.setBookmark({ path, body })` | `PUT /api/projects/{project_id}/issues/{issue_id}/bookmark` | Set/clear the per-user bookmark. |
 | `issues.setSubscription({ path, body })` | `PUT /api/projects/{project_id}/issues/{issue_id}/subscription` | Set/clear the per-user subscription. |
+| `issues.unmerge({ path, body })` | `POST /api/projects/{project_id}/issues/{issue_id}/unmerge` | Moves some of an issue's grouping hashes to a new issue, as Sentry's unmerge: their events go with them, and so do their next ones. |
 | `issues.update({ path, body })` | `PATCH /api/projects/{project_id}/issues/{issue_id}` | Updates issue state (resolve, mute, etc.) |
 
 ### Logs
@@ -573,6 +574,7 @@ Every method, grouped as it hangs off the client.
 | `sentry.mutateIssues({ path, query, body })` | `PUT /api/0/projects/{org_slug}/{project_slug}/issues/` | Merges the issues named by `id` into one (Sentry's `ProjectGroupIndexEndpoint.put` with `merge`). |
 | `sentry.openIssue({ path })` | `GET /{org_slug}/{project_slug}/issues/{issue_id}` | The issue page GitLab's "View in Sentry" opens: Sentry redirects this legacy path to the issue (`static/app/router/routes.tsx`), Rustrak to its dashboard. |
 | `sentry.submitUserFeedback({ path, body })` | `POST /api/0/projects/{org_slug}/{project_slug}/user-feedback/` | Submit a user report about an error event (Sentry's `ProjectUserReportsEndpoint`, `feedback/endpoints/project_user_reports.py`). |
+| `sentry.unmergeHashes({ path, query })` | `DELETE /api/0/issues/{issue_id}/hashes/` | Moves the grouping hashes named by `id` to a new issue (Sentry's `GroupHashesEndpoint.delete`). |
 | `sentry.updateIssue({ path, body })` | `PUT /api/0/issues/{issue_id}/` | Sets an issue's status and returns the issue (Sentry's `GroupDetailsEndpoint.put`). |
 
 ### Sessions

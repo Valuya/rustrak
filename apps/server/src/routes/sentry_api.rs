@@ -1182,6 +1182,60 @@ pub struct IssueUpdate {
 }
 
 #[cfg_attr(feature = "openapi", utoipa::path(
+    delete,
+    path = "/api/0/issues/{issue_id}/hashes/",
+    operation_id = "sentry.unmergeHashes",
+    tag = "Sentry API",
+    params(
+        ("issue_id" = String, Path, description = "Issue id (`numeric_id`)", pattern = "^[0-9]+$"),
+        ("id" = Vec<String>, Query, description = "Grouping hashes to unmerge, repeated"),
+    ),
+    responses(
+        (status = 202, description = "The hashes are in a new issue"),
+        (status = 400, description = "No hash, a hash of another issue, every hash of the issue, or no event left for them", body = crate::error::ErrorResponse),
+        (status = 403, description = "Forbidden", body = crate::error::ErrorResponse),
+        (status = 404, description = "Not found", body = crate::error::ErrorResponse),
+        (status = 401, description = "Unauthorized", body = crate::error::ErrorResponse),
+    ),
+    security(("bearer_auth" = [])),
+))]
+/// Moves the grouping hashes named by `id` to a new issue (Sentry's
+/// `GroupHashesEndpoint.delete`). Sentry answers 202 and unmerges in the
+/// background; here it is done when the answer comes.
+pub async fn unmerge_hashes(
+    req: HttpRequest,
+    pool: web::Data<DbPool>,
+    processors: web::Data<crate::digest::processors::Processors>,
+    path: web::Path<String>,
+    actor: ApiActor,
+) -> AppResult<HttpResponse> {
+    let (issue, project) = issue_for(
+        pool.get_ref(),
+        &actor,
+        &path,
+        Resource::Issues,
+        Action::Update,
+    )
+    .await?;
+    let hashes: Vec<String> = url::form_urlencoded::parse(req.query_string().as_bytes())
+        .filter(|(key, _)| key == "id")
+        .map(|(_, value)| value.into_owned())
+        .collect();
+    crate::models::issue::validate_bulk_hashes_size(hashes.len())?;
+    crate::services::IssueUnmergeService::unmerge(
+        pool.get_ref(),
+        &processors.errors,
+        project.id,
+        &project.slug,
+        issue.id,
+        &hashes,
+        actor.user_id(),
+    )
+    .await?;
+    Ok(HttpResponse::Accepted().finish())
+}
+
+#[cfg_attr(feature = "openapi", utoipa::path(
     put,
     path = "/api/0/issues/{issue_id}/",
     operation_id = "sentry.updateIssue",
@@ -1507,6 +1561,10 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
             .route(
                 &format!("{prefix}/{{issue_id}}/events/latest/"),
                 web::get().to(latest_event),
+            )
+            .route(
+                &format!("{prefix}/{{issue_id}}/hashes/"),
+                web::delete().to(unmerge_hashes),
             );
     }
     // Digits only, so the dashboard's own `/projects/{id}/issues/{uuid}`

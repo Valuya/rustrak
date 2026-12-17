@@ -78,6 +78,18 @@ export const issueQueries = {
           }),
         ),
     }),
+  /** The grouping hashes whose events the issue holds, oldest first. */
+  hashes: (projectId: number, issueId: string) =>
+    queryOptions({
+      queryKey: [...issueQueries.one(projectId, issueId), 'hashes'],
+      queryFn: ({ signal }) =>
+        orThrow(
+          api().issues.getHashes({
+            path: { project_id: projectId, issue_id: issueId },
+            signal,
+          }),
+        ),
+    }),
   /** Status changes, comments and links, as the activity log records them. */
   activity: (projectId: number, issueId: string) =>
     queryOptions({

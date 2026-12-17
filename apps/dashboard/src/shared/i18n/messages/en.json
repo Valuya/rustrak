@@ -587,7 +587,9 @@
       "resolvedByAgeHours": "resolved this issue after {count, plural, one {# hour} other {# hours}} of inactivity",
       "resolvedByAgeDays": "resolved this issue after {count, plural, one {# day} other {# days}} of inactivity",
       "viaPlugin": "via {plugin}",
-      "merged": "{count, plural, =1 {merged # issue into this issue} other {merged # issues into this issue}}"
+      "merged": "{count, plural, =1 {merged # issue into this issue} other {merged # issues into this issue}}",
+      "unmergedTo": "{count, plural, =1 {moved # hash to {shortId}} other {moved # hashes to {shortId}}}",
+      "unmergedFrom": "split this issue off from {shortId}"
     },
     "issueStatus": {
       "new": "New",
@@ -664,7 +666,8 @@
       "code": "Code",
       "activity": "Activity",
       "resolvedInNextRelease": "In the next release",
-      "resolvedInRelease": "In {version}"
+      "resolvedInRelease": "In {version}",
+      "hashes": "Grouping hashes"
     },
     "resolveInRelease": {
       "title": "Resolve in a release",
@@ -685,6 +688,13 @@
       "cancel": "Cancel",
       "confirm": "Merge",
       "merging": "Merging..."
+    },
+    "hashes": {
+      "select": "Select this hash",
+      "unmerge": "Unmerge",
+      "unmerging": "Unmerging…",
+      "unmerged": "{count, plural, =1 {Moved # hash to a new issue} other {Moved # hashes to a new issue}}",
+      "unmergeFailed": "Could not unmerge"
     }
   },
   "roles": {
