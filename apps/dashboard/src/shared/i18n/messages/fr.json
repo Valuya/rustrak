@@ -587,7 +587,9 @@
       "resolvedByAgeHours": "a résolu ce problème après {count, plural, one {# heure} other {# heures}} d'inactivité",
       "resolvedByAgeDays": "a résolu ce problème après {count, plural, one {# jour} other {# jours}} d'inactivité",
       "viaPlugin": "via {plugin}",
-      "merged": "{count, plural, =1 {a fusionné # problème dans celui-ci} other {a fusionné # problèmes dans celui-ci}}"
+      "merged": "{count, plural, =1 {a fusionné # problème dans celui-ci} other {a fusionné # problèmes dans celui-ci}}",
+      "unmergedTo": "{count, plural, =1 {a déplacé # empreinte vers {shortId}} other {a déplacé # empreintes vers {shortId}}}",
+      "unmergedFrom": "a séparé ce problème de {shortId}"
     },
     "issueStatus": {
       "new": "Nouveau",
@@ -664,7 +666,8 @@
       "code": "Code",
       "activity": "Activité",
       "resolvedInNextRelease": "Dans la prochaine version",
-      "resolvedInRelease": "Dans {version}"
+      "resolvedInRelease": "Dans {version}",
+      "hashes": "Empreintes de regroupement"
     },
     "resolveInRelease": {
       "title": "Résoudre dans une version",
@@ -685,6 +688,13 @@
       "cancel": "Annuler",
       "confirm": "Fusionner",
       "merging": "Fusion..."
+    },
+    "hashes": {
+      "select": "Sélectionner cette empreinte",
+      "unmerge": "Défusionner",
+      "unmerging": "Défusion…",
+      "unmerged": "{count, plural, =1 {# empreinte déplacée vers un nouveau problème} other {# empreintes déplacées vers un nouveau problème}}",
+      "unmergeFailed": "Impossible de défusionner"
     }
   },
   "roles": {

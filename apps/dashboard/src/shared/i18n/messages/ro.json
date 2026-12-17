@@ -587,7 +587,9 @@
       "resolvedByAgeHours": "a rezolvat această problemă după {count, plural, one {# oră} few {# ore} other {# de ore}} de inactivitate",
       "resolvedByAgeDays": "a rezolvat această problemă după {count, plural, one {# zi} few {# zile} other {# de zile}} de inactivitate",
       "viaPlugin": "prin {plugin}",
-      "merged": "{count, plural, one {a combinat # problemă în aceasta} few {a combinat # probleme în aceasta} other {a combinat # de probleme în aceasta}}"
+      "merged": "{count, plural, one {a combinat # problemă în aceasta} few {a combinat # probleme în aceasta} other {a combinat # de probleme în aceasta}}",
+      "unmergedTo": "{count, plural, one {a mutat # hash în {shortId}} other {a mutat # hash-uri în {shortId}}}",
+      "unmergedFrom": "a separat această problemă din {shortId}"
     },
     "issueStatus": {
       "new": "Nouă",
@@ -664,7 +666,8 @@
       "code": "Cod",
       "activity": "Activitate",
       "resolvedInNextRelease": "În următoarea versiune",
-      "resolvedInRelease": "În {version}"
+      "resolvedInRelease": "În {version}",
+      "hashes": "Hash-uri de grupare"
     },
     "resolveInRelease": {
       "title": "Rezolvă într-o versiune",
@@ -685,6 +688,13 @@
       "cancel": "Anulează",
       "confirm": "Combină",
       "merging": "Se combină..."
+    },
+    "hashes": {
+      "select": "Selectează acest hash",
+      "unmerge": "Separă",
+      "unmerging": "Se separă…",
+      "unmerged": "{count, plural, one {# hash mutat într-o problemă nouă} other {# hash-uri mutate într-o problemă nouă}}",
+      "unmergeFailed": "Nu s-a putut separa"
     }
   },
   "roles": {

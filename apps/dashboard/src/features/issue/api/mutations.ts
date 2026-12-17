@@ -152,6 +152,21 @@ export const issueMutations = {
       },
       meta: { invalidates: [allProjects()] },
     }),
+  /**
+   * Moves some of an issue's grouping hashes to a new issue, as Sentry's
+   * Unmerge: their events go with them, and so do their next ones.
+   */
+  unmerge: (projectId: number, issueId: string) =>
+    mutationOptions({
+      mutationFn: (hashes: string[]) =>
+        orThrow(
+          api().issues.unmerge({
+            path: { project_id: projectId, issue_id: issueId },
+            body: { hashes },
+          }),
+        ),
+      meta: { invalidates: [projectScope(projectId)] },
+    }),
   delete: (projectId: number) =>
     mutationOptions({
       mutationFn: (issueId: string) =>

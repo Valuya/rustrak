@@ -587,7 +587,9 @@
       "resolvedByAgeHours": "resolvió este issue tras {count, plural, one {# hora} other {# horas}} de inactividad",
       "resolvedByAgeDays": "resolvió este issue tras {count, plural, one {# día} other {# días}} de inactividad",
       "viaPlugin": "vía {plugin}",
-      "merged": "{count, plural, =1 {fusionó # problema en este} other {fusionó # problemas en este}}"
+      "merged": "{count, plural, =1 {fusionó # problema en este} other {fusionó # problemas en este}}",
+      "unmergedTo": "{count, plural, =1 {movió # hash a {shortId}} other {movió # hashes a {shortId}}}",
+      "unmergedFrom": "separó esta incidencia de {shortId}"
     },
     "issueStatus": {
       "new": "Nuevo",
@@ -664,7 +666,8 @@
       "code": "Código",
       "activity": "Actividad",
       "resolvedInNextRelease": "En la próxima release",
-      "resolvedInRelease": "En {version}"
+      "resolvedInRelease": "En {version}",
+      "hashes": "Hashes de agrupación"
     },
     "resolveInRelease": {
       "title": "Resolver en una release",
@@ -685,6 +688,13 @@
       "cancel": "Cancelar",
       "confirm": "Fusionar",
       "merging": "Fusionando..."
+    },
+    "hashes": {
+      "select": "Seleccionar este hash",
+      "unmerge": "Separar",
+      "unmerging": "Separando…",
+      "unmerged": "{count, plural, =1 {# hash movido a una nueva incidencia} other {# hashes movidos a una nueva incidencia}}",
+      "unmergeFailed": "No se pudo separar"
     }
   },
   "roles": {

@@ -461,6 +461,33 @@ impl MergeIssues {
         validate_bulk_ids_size(&self.ids)
     }
 }
+
+/// Unmerge request: the grouping hashes (`grouping_key_hash`, as
+/// `GET .../hashes` lists them) to move to a new issue.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct UnmergeIssue {
+    #[schemars(description = "Grouping hashes of the issue to move to a new issue")]
+    pub hashes: Vec<String>,
+}
+
+impl UnmergeIssue {
+    /// Rejects the request if `hashes` exceeds [`MAX_BULK_IDS`].
+    pub fn validate_size(&self) -> AppResult<()> {
+        validate_bulk_hashes_size(self.hashes.len())
+    }
+}
+
+/// Rejects more hashes than a bulk request takes ids.
+pub fn validate_bulk_hashes_size(count: usize) -> AppResult<()> {
+    if count > MAX_BULK_IDS {
+        return Err(AppError::Validation(format!(
+            "Too many hashes: {count} (max {MAX_BULK_IDS})"
+        )));
+    }
+    Ok(())
+}
+
 impl UpdateIssueState {
     /// Validates the requested substatus, if present, against the canonical
     /// set of allowed values (Sentry-compatible).
