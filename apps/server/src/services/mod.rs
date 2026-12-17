@@ -14,6 +14,7 @@ pub mod grouping_v1;
 pub mod invitation;
 pub mod invitation_email;
 pub mod issue;
+pub mod issue_merge;
 pub mod issue_social;
 pub mod jvm;
 pub mod log;
@@ -72,6 +73,7 @@ pub use grouping::{
 };
 pub use invitation::InvitationService;
 pub use issue::IssueService;
+pub use issue_merge::{IssueMergeService, MergeOutcome};
 pub use issue_social::IssueSocialService;
 pub use log::{LogFilters, LogService};
 pub use login_limiter::{Lockout, LoginLimiter, TwoFactorLimiter};

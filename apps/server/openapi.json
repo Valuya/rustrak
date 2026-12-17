@@ -1854,6 +1854,102 @@
             "bearer_auth": []
           }
         ]
+      },
+      "put": {
+        "tags": [
+          "Sentry API"
+        ],
+        "summary": "Merges the issues named by `id` into one (Sentry's\n`ProjectGroupIndexEndpoint.put` with `merge`).",
+        "operationId": "sentry.mutateIssues",
+        "parameters": [
+          {
+            "name": "org_slug",
+            "in": "path",
+            "description": "Organization slug (synthetic — accepted and ignored)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project_slug",
+            "in": "path",
+            "description": "Project slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "description": "Issue ids (`numeric_id`), repeated",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueMutation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The issue they were merged into, and those merged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentryMergeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No merge asked, fewer than two issues, or a non-error issue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
       }
     },
     "/api/0/projects/{org_slug}/{project_slug}/releases/": {
@@ -8148,6 +8244,84 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{project_id}/issues/merge": {
+      "post": {
+        "tags": [
+          "Issues"
+        ],
+        "summary": "Merges issues into one, as Sentry's Merge: the one with the most events\ntakes the others' events, grouping keys and counts, and they are deleted.",
+        "operationId": "issues.merge",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeIssues"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The issue they were merged into, and those merged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fewer than two issues of the project, a non-error issue, or too many ids",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -26713,6 +26887,19 @@
           }
         }
       },
+      "IssueMutation": {
+        "type": "object",
+        "description": "Body of the bulk mutation of a project's issues. Only `merge` is served\nhere; the dashboard's own endpoints change status and priority.",
+        "properties": {
+          "merge": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`1` or `true` merges the issues named by `id` into one."
+          }
+        }
+      },
       "IssuePriority": {
         "type": "string",
         "description": "Triage priority of an issue.",
@@ -27407,6 +27594,43 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "MergeIssues": {
+        "type": "object",
+        "description": "Merge request: the issues to fold into one. The one with the most events\nbecomes the primary, as in Sentry.",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "MergeOutcome": {
+        "type": "object",
+        "description": "What a merge did: the issue the others went into, and those others.",
+        "required": [
+          "parent",
+          "children"
+        ],
+        "properties": {
+          "children": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "parent": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -31380,6 +31604,36 @@
           }
         ],
         "description": "Subset of `GroupDetailsEndpoint`'s response\n(`issues/endpoints/group_details.py`)."
+      },
+      "SentryMerge": {
+        "type": "object",
+        "required": [
+          "parent",
+          "children"
+        ],
+        "properties": {
+          "children": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "parent": {
+            "type": "string"
+          }
+        }
+      },
+      "SentryMergeResponse": {
+        "type": "object",
+        "description": "What a merge answers (`handle_merge`): the issue the others went into,\nand those others, by their numeric ids.",
+        "required": [
+          "merge"
+        ],
+        "properties": {
+          "merge": {
+            "$ref": "#/components/schemas/SentryMerge"
+          }
+        }
       },
       "SentryOrganization": {
         "type": "object",

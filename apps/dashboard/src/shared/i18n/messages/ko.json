@@ -496,7 +496,8 @@
       "markSpam": "스팸으로 표시",
       "moveToInbox": "받은 편지함으로 이동",
       "resolveInCurrentRelease": "현재 릴리스에서 해결",
-      "resolveInAnotherRelease": "다른 릴리스에서 해결…"
+      "resolveInAnotherRelease": "다른 릴리스에서 해결…",
+      "merge": "병합"
     },
     "archiveMenu": {
       "label": "다른 보관 방법",
@@ -523,7 +524,8 @@
       "deleteManyFailed": "이슈들을 삭제하지 못했습니다",
       "bookmarkFailed": "북마크를 업데이트하지 못했습니다",
       "subscriptionFailed": "구독을 업데이트하지 못했습니다",
-      "priorityFailed": "우선순위를 업데이트하지 못했습니다"
+      "priorityFailed": "우선순위를 업데이트하지 못했습니다",
+      "mergeFailed": "이슈 병합에 실패했습니다"
     },
     "selectedCount": "{count, number}개 선택됨",
     "clearSelection": "선택 해제",
@@ -584,7 +586,8 @@
       "resolvedByAge": "활동이 없어 이 이슈를 해결했습니다",
       "resolvedByAgeHours": "{count, number}시간 동안 활동이 없어 이 이슈를 해결했습니다",
       "resolvedByAgeDays": "{count, number}일 동안 활동이 없어 이 이슈를 해결했습니다",
-      "viaPlugin": "{plugin} 경유"
+      "viaPlugin": "{plugin} 경유",
+      "merged": "{count, plural, other {이슈 #개를 이 이슈에 병합했습니다}}"
     },
     "issueStatus": {
       "new": "신규",
@@ -675,6 +678,13 @@
       "searchPlaceholder": "버전으로 필터",
       "loadFailed": "릴리스를 불러오지 못했습니다",
       "noMatch": "일치하는 릴리스가 없습니다."
+    },
+    "mergeDialog": {
+      "title": "{count, plural, other {이슈 #개를 병합할까요?}}",
+      "description": "이벤트가 가장 많은 이슈가 다른 이슈의 이벤트와 그룹을 넘겨받아 이후 이벤트도 그 이슈로 들어옵니다. 나머지 이슈는 삭제됩니다.",
+      "cancel": "취소",
+      "confirm": "병합",
+      "merging": "병합 중..."
     }
   },
   "roles": {
