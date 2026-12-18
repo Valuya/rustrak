@@ -27,6 +27,7 @@ import { useAssignable } from '@/features/issue/ui/hooks/use-assignable';
 import { pluginQueries } from '@/features/plugin/api/queries';
 import { PluginWidgets } from '@/features/plugin/ui/components/plugin-widgets';
 import { projectQueries } from '@/features/project/api/queries';
+import { issueReplays } from '@/features/replay/api/queries';
 import { userQueries } from '@/features/user/api/queries';
 import { startIfAllowed } from '@/shared/api/permissions';
 import { useTranslations } from '@/shared/i18n/use-translations';
@@ -49,6 +50,7 @@ function eventReads(projectId: number, issueId: string, eventId: string) {
     stats30d: issueQueries.stats(projectId, issueId, '30d'),
     aggregates: issueQueries.aggregates(projectId, issueId),
     activity: issueQueries.activity(projectId, issueId),
+    hashes: issueQueries.hashes(projectId, issueId),
     code: githubQueries.issue(projectId, issueId),
     members: userQueries.members(projectId),
   };
@@ -80,11 +82,20 @@ export const Route = createFileRoute(
     void queryClient.query(reads.stats30d).catch(noop);
     void queryClient.query(reads.aggregates).catch(noop);
     void queryClient.query(reads.activity).catch(noop);
+    void queryClient.query(reads.hashes).catch(noop);
     void queryClient.query(reads.code).catch(noop);
     startIfAllowed(
       queryClient,
       (p) => p.can('project-members', 'read', projectId),
       () => void queryClient.query(reads.members).catch(noop),
+    );
+    startIfAllowed(
+      queryClient,
+      (p) => p.can('replays', 'read', projectId),
+      () =>
+        void queryClient
+          .query(issueReplays(projectId, params.issueId))
+          .catch(noop),
     );
   },
   pendingComponent: EventLoading,
@@ -158,6 +169,7 @@ function EventView() {
       connected={repository !== null}
       members={members}
       me={me}
+      editable={permissions.can('issues', 'update', projectId)}
     />
   );
   const sourceUrl = repository

@@ -22,6 +22,7 @@ use uuid::Uuid;
 use crate::auth::ApiActor;
 use crate::config::Config;
 use crate::db::DbPool;
+use crate::digest::occurrence::N_PLUS_ONE;
 use crate::digest::performance;
 use crate::error::{AppError, AppResult};
 use crate::models::rbac::{Action, ProjectScope, Resource};
@@ -296,11 +297,11 @@ impl SentryIssue {
             metadata,
             // Sentry's slug, longer than the column holds.
             issue_type: match issue.issue_type.as_str() {
-                performance::ISSUE_TYPE => performance::SENTRY_ISSUE_TYPE.to_string(),
+                t if t == N_PLUS_ONE.issue_type => performance::SENTRY_ISSUE_TYPE.to_string(),
                 other => other.to_string(),
             },
             issue_category: match issue.issue_category.as_str() {
-                performance::CATEGORY => performance::SENTRY_CATEGORY.to_string(),
+                c if c == N_PLUS_ONE.category => performance::SENTRY_CATEGORY.to_string(),
                 other => other.to_string(),
             },
             priority: issue.priority.clone(),
@@ -393,6 +394,7 @@ fn parse_search(query: Option<&str>) -> AppResult<Search> {
                 "error" => IssueCategory::Error,
                 "feedback" => IssueCategory::Feedback,
                 performance::SENTRY_CATEGORY => IssueCategory::Performance,
+                "frontend" => IssueCategory::Frontend,
                 other => {
                     return Err(AppError::Validation(format!(
                         "Error parsing search query: unsupported issue.category:{other}"
@@ -565,6 +567,118 @@ pub async fn list_issues(
         ProjectScope::Only(vec![project.id]),
     )
     .await
+}
+
+/// Body of the bulk mutation of a project's issues. Only `merge` is served
+/// here; the dashboard's own endpoints change status and priority.
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct IssueMutation {
+    /// `1` or `true` merges the issues named by `id` into one.
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<bool>))]
+    pub merge: Option<serde_json::Value>,
+}
+
+/// What a merge answers (`handle_merge`): the issue the others went into,
+/// and those others, by their numeric ids.
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SentryMergeResponse {
+    pub merge: SentryMerge,
+}
+
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SentryMerge {
+    pub parent: String,
+    pub children: Vec<String>,
+}
+
+/// Whether a value says yes as Django REST's `BooleanField` reads it.
+fn is_true(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Bool(flag) => *flag,
+        serde_json::Value::Number(number) => number.as_i64() == Some(1),
+        serde_json::Value::String(text) => matches!(text.as_str(), "1" | "true" | "True"),
+        _ => false,
+    }
+}
+
+#[cfg_attr(feature = "openapi", utoipa::path(
+    put,
+    path = "/api/0/projects/{org_slug}/{project_slug}/issues/",
+    operation_id = "sentry.mutateIssues",
+    tag = "Sentry API",
+    params(
+        ("org_slug" = String, Path, description = "Organization slug (synthetic — accepted and ignored)"),
+        ("project_slug" = String, Path, description = "Project slug"),
+        ("id" = Vec<String>, Query, description = "Issue ids (`numeric_id`), repeated"),
+    ),
+    request_body = IssueMutation,
+    responses(
+        (status = 200, description = "The issue they were merged into, and those merged", body = SentryMergeResponse),
+        (status = 400, description = "No merge asked, fewer than two issues, or a non-error issue", body = crate::error::ErrorResponse),
+        (status = 404, description = "Not found", body = crate::error::ErrorResponse),
+        (status = 401, description = "Unauthorized", body = crate::error::ErrorResponse),
+    ),
+    security(("bearer_auth" = [])),
+))]
+/// Merges the issues named by `id` into one (Sentry's
+/// `ProjectGroupIndexEndpoint.put` with `merge`).
+pub async fn mutate_issues(
+    req: HttpRequest,
+    pool: web::Data<DbPool>,
+    processors: web::Data<crate::digest::processors::Processors>,
+    path: web::Path<(String, String)>,
+    body: AppResult<web::Json<IssueMutation>>,
+    actor: ApiActor,
+) -> AppResult<HttpResponse> {
+    let (_org_slug, project_slug) = path.into_inner();
+    let project = project_by_slug(pool.get_ref(), &project_slug).await?;
+    actor.require(Resource::Issues, Action::Update, Some(project.id))?;
+    let body = body?;
+    if !body.merge.as_ref().is_some_and(is_true) {
+        return Err(AppError::Validation(
+            "Only merge is supported on this endpoint".to_string(),
+        ));
+    }
+    // Sentry's group ids; one that is not a number names no issue.
+    let numeric_ids: Vec<i64> = url::form_urlencoded::parse(req.query_string().as_bytes())
+        .filter(|(key, _)| key == "id")
+        .filter_map(|(_, value)| value.parse().ok())
+        .collect();
+    if numeric_ids.len() > crate::models::issue::MAX_BULK_IDS {
+        return Err(AppError::Validation(format!(
+            "Too many ids: {} (max {})",
+            numeric_ids.len(),
+            crate::models::issue::MAX_BULK_IDS
+        )));
+    }
+    let issues = crate::services::IssueMergeService::by_numeric_ids(
+        pool.get_ref(),
+        project.id,
+        &numeric_ids,
+    )
+    .await?;
+    let ids: Vec<Uuid> = issues.iter().map(|(id, _)| *id).collect();
+    let numeric_of: HashMap<Uuid, i64> = issues.into_iter().collect();
+
+    let outcome = crate::services::IssueMergeService::merge(
+        pool.get_ref(),
+        &processors.errors,
+        project.id,
+        &project.slug,
+        &ids,
+        actor.user_id(),
+    )
+    .await?;
+    let numeric = |id: &Uuid| numeric_of.get(id).map(i64::to_string).unwrap_or_default();
+    Ok(HttpResponse::Ok().json(SentryMergeResponse {
+        merge: SentryMerge {
+            parent: numeric(&outcome.parent),
+            children: outcome.children.iter().map(numeric).collect(),
+        },
+    }))
 }
 
 #[cfg_attr(feature = "openapi", utoipa::path(
@@ -1070,6 +1184,60 @@ pub struct IssueUpdate {
 }
 
 #[cfg_attr(feature = "openapi", utoipa::path(
+    delete,
+    path = "/api/0/issues/{issue_id}/hashes/",
+    operation_id = "sentry.unmergeHashes",
+    tag = "Sentry API",
+    params(
+        ("issue_id" = String, Path, description = "Issue id (`numeric_id`)", pattern = "^[0-9]+$"),
+        ("id" = Vec<String>, Query, description = "Grouping hashes to unmerge, repeated"),
+    ),
+    responses(
+        (status = 202, description = "The hashes are in a new issue"),
+        (status = 400, description = "No hash, a hash of another issue, every hash of the issue, or no event left for them", body = crate::error::ErrorResponse),
+        (status = 403, description = "Forbidden", body = crate::error::ErrorResponse),
+        (status = 404, description = "Not found", body = crate::error::ErrorResponse),
+        (status = 401, description = "Unauthorized", body = crate::error::ErrorResponse),
+    ),
+    security(("bearer_auth" = [])),
+))]
+/// Moves the grouping hashes named by `id` to a new issue (Sentry's
+/// `GroupHashesEndpoint.delete`). Sentry answers 202 and unmerges in the
+/// background; here it is done when the answer comes.
+pub async fn unmerge_hashes(
+    req: HttpRequest,
+    pool: web::Data<DbPool>,
+    processors: web::Data<crate::digest::processors::Processors>,
+    path: web::Path<String>,
+    actor: ApiActor,
+) -> AppResult<HttpResponse> {
+    let (issue, project) = issue_for(
+        pool.get_ref(),
+        &actor,
+        &path,
+        Resource::Issues,
+        Action::Update,
+    )
+    .await?;
+    let hashes: Vec<String> = url::form_urlencoded::parse(req.query_string().as_bytes())
+        .filter(|(key, _)| key == "id")
+        .map(|(_, value)| value.into_owned())
+        .collect();
+    crate::models::issue::validate_bulk_hashes_size(hashes.len())?;
+    crate::services::IssueUnmergeService::unmerge(
+        pool.get_ref(),
+        &processors.errors,
+        project.id,
+        &project.slug,
+        issue.id,
+        &hashes,
+        actor.user_id(),
+    )
+    .await?;
+    Ok(HttpResponse::Accepted().finish())
+}
+
+#[cfg_attr(feature = "openapi", utoipa::path(
     put,
     path = "/api/0/issues/{issue_id}/",
     operation_id = "sentry.updateIssue",
@@ -1372,6 +1540,10 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
             web::get().to(list_issues),
         )
         .route(
+            "/api/0/projects/{org_slug}/{project_slug}/issues/",
+            web::put().to(mutate_issues),
+        )
+        .route(
             "/api/0/projects/{org_slug}/{project_slug}/groups/",
             web::get().to(list_issues),
         );
@@ -1391,6 +1563,10 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
             .route(
                 &format!("{prefix}/{{issue_id}}/events/latest/"),
                 web::get().to(latest_event),
+            )
+            .route(
+                &format!("{prefix}/{{issue_id}}/hashes/"),
+                web::delete().to(unmerge_hashes),
             );
     }
     // Digits only, so the dashboard's own `/projects/{id}/issues/{uuid}`

@@ -122,6 +122,51 @@ export const issueMutations = {
       },
       meta: { invalidates: [allProjects()] },
     }),
+  /**
+   * Merges issues of one project into the one with the most events, as
+   * Sentry's Merge. Issues of another project are left out by the server,
+   * so the batch goes to the first issue's project.
+   */
+  merge: () =>
+    mutationOptions({
+      mutationFn: (issues: IssueRef[]) => {
+        const [first] = issues;
+        if (!first) throw new Error('No issue to merge');
+        return orThrow(
+          api().issues.merge({
+            path: { project_id: first.project_id },
+            body: { ids: issues.map(({ id }) => id) },
+          }),
+        );
+      },
+      // The merged issues are gone: drop them before the lists refetch.
+      onSuccess: (outcome, issues, _result, { client }) => {
+        const merged = new Set(outcome.children);
+        for (const { id, project_id } of issues) {
+          if (merged.has(id)) {
+            client.removeQueries({
+              queryKey: issueQueries.one(project_id, id),
+            });
+          }
+        }
+      },
+      meta: { invalidates: [allProjects()] },
+    }),
+  /**
+   * Moves some of an issue's grouping hashes to a new issue, as Sentry's
+   * Unmerge: their events go with them, and so do their next ones.
+   */
+  unmerge: (projectId: number, issueId: string) =>
+    mutationOptions({
+      mutationFn: (hashes: string[]) =>
+        orThrow(
+          api().issues.unmerge({
+            path: { project_id: projectId, issue_id: issueId },
+            body: { hashes },
+          }),
+        ),
+      meta: { invalidates: [projectScope(projectId)] },
+    }),
   delete: (projectId: number) =>
     mutationOptions({
       mutationFn: (issueId: string) =>

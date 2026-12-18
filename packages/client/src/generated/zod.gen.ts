@@ -173,14 +173,15 @@ export const zAlertType = z.enum([
     'regression',
     'new_feedback',
     'new_event',
-    'escalating'
+    'escalating',
+    'resolved'
 ]);
 
 /**
  * Response for alert rule including linked integration info
  */
 export const zAlertRuleResponse = z.object({
-    alert_type: zAlertType,
+    alert_types: z.array(zAlertType),
     channels: z.array(zAlertRuleChannelInput),
     conditions: z.record(z.string(), z.unknown()),
     cooldown_minutes: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
@@ -351,6 +352,7 @@ export const zCleanupCounts = z.object({
     logs: z.int(),
     metrics: z.int(),
     plugin_rows: z.int(),
+    replays: z.int(),
     source_maps: z.int(),
     spans: z.int(),
     transactions: z.int(),
@@ -381,6 +383,7 @@ export const zCleanupRequest = z.object({
     include_events: z.optional(z.boolean()),
     include_logs: z.optional(z.boolean()),
     include_metrics: z.nullish(z.boolean()),
+    include_replays: z.nullish(z.boolean()),
     include_transactions: z.optional(z.boolean()),
     include_uptime: z.nullish(z.boolean()),
     older_than_days: z.int().check(z.gte(1)),
@@ -537,7 +540,7 @@ export const zAgentConversation = z.object({
  * DTO for creating an alert rule
  */
 export const zCreateAlertRule = z.object({
-    alert_type: zAlertType,
+    alert_types: z.array(zAlertType),
     channels: z.optional(z.array(zAlertRuleChannelInput)),
     conditions: z.optional(z.record(z.string(), z.unknown())),
     cooldown_minutes: z.optional(z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }))),
@@ -856,7 +859,8 @@ export const zIntervalUnit = z.enum([
 export const zIssueCategory = z.enum([
     'error',
     'feedback',
-    'performance'
+    'performance',
+    'frontend'
 ]);
 
 /**
@@ -892,6 +896,14 @@ export const zIssueLink = z.object({
     state: z.string(),
     title: z.string(),
     url: z.string()
+});
+
+/**
+ * Body of the bulk mutation of a project's issues. Only `merge` is served
+ * here; the dashboard's own endpoints change status and priority.
+ */
+export const zIssueMutation = z.object({
+    merge: z.nullish(z.boolean())
 });
 
 /**
@@ -945,6 +957,7 @@ export const zFeedbackResponse = z.object({
     message: z.string(),
     name: z.string(),
     project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    replay_id: z.nullable(z.string()),
     status: zIssueStatus,
     url: z.string()
 });
@@ -1160,6 +1173,22 @@ export const zMemberRole = z.object({
     id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
     inherited: z.boolean(),
     name: z.string()
+});
+
+/**
+ * Merge request: the issues to fold into one. The one with the most events
+ * becomes the primary, as in Sentry.
+ */
+export const zMergeIssues = z.object({
+    ids: z.array(z.uuid())
+});
+
+/**
+ * What a merge did: the issue the others went into, and those others.
+ */
+export const zMergeOutcome = z.object({
+    children: z.array(z.uuid()),
+    parent: z.uuid()
 });
 
 /**
@@ -1499,7 +1528,8 @@ export const zProduct = z.enum([
     'agents',
     'logs',
     'metrics',
-    'crons'
+    'crons',
+    'replays'
 ]);
 
 /**
@@ -1513,6 +1543,7 @@ export const zProjectAge = z.object({
     logs: zKindAge,
     metrics: zKindAge,
     project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    replays: zKindAge,
     transactions: zKindAge,
     uptime: zKindAge
 });
@@ -1621,6 +1652,8 @@ export const zProjectResponse = z.object({
     rate_limit_per_hour: z.nullable(z.int()),
     rate_limit_per_minute: z.nullable(z.int()),
     rate_limited_event_count: z.int(),
+    replay_hydration_error_issues: z.boolean(),
+    replay_rage_click_issues: z.boolean(),
     resolve_age: z.nullable(z.int()),
     scrub_ip_addresses: z.boolean(),
     sentry_key: z.nullable(z.string()),
@@ -1641,6 +1674,7 @@ export const zProjectRetention = z.object({
     logs_days: z.nullable(z.int()),
     metrics_days: z.nullable(z.int()),
     project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    replays_days: z.nullable(z.int()),
     transactions_days: z.nullable(z.int()),
     uptime_days: z.nullable(z.int())
 });
@@ -1686,6 +1720,8 @@ export const zProjectStorage = z.object({
     metrics_count: z.int(),
     project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
     project_name: z.string(),
+    replays_bytes: z.int(),
+    replays_count: z.int(),
     source_maps_count: z.int(),
     spans_count: z.int(),
     transactions_bytes: z.int(),
@@ -1910,6 +1946,96 @@ export const zReleaseSummary = z.object({
     version: z.string()
 });
 
+/**
+ * One session replay, its segments summed up.
+ */
+export const zReplay = z.object({
+    activity: z.int(),
+    browser: z.nullable(z.string()),
+    count_dead_clicks: z.int(),
+    count_errors: z.int(),
+    count_rage_clicks: z.int(),
+    count_urls: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    duration: z.int(),
+    environment: z.nullable(z.string()),
+    finished_at: z.iso.datetime({ offset: true }),
+    id: z.string(),
+    os: z.nullable(z.string()),
+    release: z.nullable(z.string()),
+    segment_count: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    started_at: z.iso.datetime({ offset: true }),
+    url: z.nullable(z.string()),
+    user: z.nullable(z.string())
+});
+
+/**
+ * An error recorded during a replay, as its timeline marks it.
+ */
+export const zReplayError = z.object({
+    calculated_type: z.string(),
+    calculated_value: z.string(),
+    id: z.uuid(),
+    issue_id: z.uuid(),
+    level: z.string(),
+    timestamp: z.iso.datetime({ offset: true })
+});
+
+/**
+ * The values a project's replays hold, for the list's filters to offer.
+ */
+export const zReplayFacets = z.object({
+    browser: z.array(z.string()),
+    environment: z.array(z.string()),
+    os: z.array(z.string()),
+    release: z.array(z.string())
+});
+
+/**
+ * An element clicks went unanswered on, across a project's replays.
+ */
+export const zReplaySelector = z.object({
+    count_dead_clicks: z.int(),
+    count_rage_clicks: z.int(),
+    dom_element: z.string()
+});
+
+/**
+ * What a replay list sorts by: the figures it shows
+ */
+export const zReplaySort = z.enum([
+    'started_at',
+    'duration',
+    'browser',
+    'os',
+    'count_dead_clicks',
+    'count_rage_clicks',
+    'count_errors',
+    'activity'
+]);
+
+/**
+ * A key of a replay's tags and every value it took across its segments.
+ */
+export const zReplayTag = z.object({
+    key: z.string(),
+    values: z.array(z.string())
+});
+
+/**
+ * A transaction of a trace a replay names, for its Trace tab.
+ */
+export const zReplayTransaction = z.object({
+    duration_ms: z.nullable(z.number()),
+    event_id: z.string(),
+    id: z.uuid(),
+    op: z.nullable(z.string()),
+    start_timestamp: z.nullable(z.iso.datetime({ offset: true })),
+    status: z.nullable(z.string()),
+    timestamp: z.iso.datetime({ offset: true }),
+    trace_id: z.nullable(z.string()),
+    transaction_name: z.string()
+});
+
 export const zRepoCommit = z.object({
     author_login: z.nullable(z.string()),
     author_name: z.string(),
@@ -1948,6 +2074,7 @@ export const zResource = z.enum([
     'logs',
     'metrics',
     'sessions',
+    'replays',
     'releases',
     'source-maps',
     'alert-rules',
@@ -2054,6 +2181,7 @@ export const zRetentionWindows = z.object({
     events_days: z._default(z.nullable(z.int()), null),
     logs_days: z._default(z.nullable(z.int()), null),
     metrics_days: z._default(z.nullable(z.int()), null),
+    replays_days: z._default(z.nullable(z.int()), null),
     transactions_days: z._default(z.nullable(z.int()), null),
     uptime_days: z._default(z.nullable(z.int()), null)
 });
@@ -2071,6 +2199,7 @@ export const zRetentionSettings = z.object({
         events_days: null,
         logs_days: null,
         metrics_days: null,
+        replays_days: null,
         transactions_days: null,
         uptime_days: null
     }),
@@ -2253,6 +2382,19 @@ export const zSentryGroupProject = z.object({
     name: z.string(),
     platform: z.nullable(z.string()),
     slug: z.string()
+});
+
+export const zSentryMerge = z.object({
+    children: z.array(z.string()),
+    parent: z.string()
+});
+
+/**
+ * What a merge answers (`handle_merge`): the issue the others went into,
+ * and those others, by their numeric ids.
+ */
+export const zSentryMergeResponse = z.object({
+    merge: zSentryMerge
 });
 
 /**
@@ -3046,6 +3188,22 @@ export const zPluginSummary = z.object({
 });
 
 /**
+ * Unmerge request: the grouping hashes (`grouping_key_hash`, as
+ * `GET .../hashes` lists them) to move to a new issue.
+ */
+export const zUnmergeIssue = z.object({
+    hashes: z.array(z.string())
+});
+
+/**
+ * What an unmerge did: the issue the hashes left, and the new one.
+ */
+export const zUnmergeOutcome = z.object({
+    destination: z.uuid(),
+    source: z.uuid()
+});
+
+/**
  * DTO for updating an alert integration
  */
 export const zUpdateAlertIntegration = z.object({
@@ -3058,7 +3216,7 @@ export const zUpdateAlertIntegration = z.object({
  * DTO for updating an alert rule
  */
 export const zUpdateAlertRule = z.object({
-    alert_type: z.nullish(zAlertType),
+    alert_types: z.nullish(z.array(zAlertType)),
     channels: z.nullish(z.array(zAlertRuleChannelInput)),
     conditions: z.nullish(z.record(z.string(), z.unknown())),
     cooldown_minutes: z.nullish(z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }))),
@@ -3129,6 +3287,8 @@ export const zUpdateProject = z.object({
     product_order: z.nullish(z.array(zProduct)),
     rate_limit_per_hour: z.nullish(z.int()),
     rate_limit_per_minute: z.nullish(z.int()),
+    replay_hydration_error_issues: z.nullish(z.boolean()),
+    replay_rage_click_issues: z.nullish(z.boolean()),
     resolve_age: z.nullish(z.int()),
     scrub_ip_addresses: z.nullish(z.boolean()),
     slug: z.nullish(z.string())
@@ -3409,6 +3569,12 @@ export const zVersionResponse = z.object({
 });
 
 /**
+ * An MP4's bytes. Untyped in the spec: the generated client validates
+ * bodies with zod, which has no type for a binary one.
+ */
+export const zVideoBytes = z.unknown();
+
+/**
  * Who sees a view: its creator only, or everyone who sees the project.
  * Sentry's `owner` / `organization`, with the project as the organization.
  */
@@ -3566,6 +3732,14 @@ export const zSentryGetLatestEventPath = z.object({
  * The issue's latest event
  */
 export const zSentryGetLatestEventResponse = zSentryEvent;
+
+export const zSentryUnmergeHashesPath = z.object({
+    issue_id: z.string().check(z.regex(/^[0-9]+$/))
+});
+
+export const zSentryUnmergeHashesQuery = z.object({
+    id: z.array(z.string())
+});
 
 /**
  * The synthetic organization
@@ -3798,6 +3972,22 @@ export const zSentryListIssuesQuery = z.object({
  */
 export const zSentryListIssuesResponse = z.array(zSentryIssue);
 
+export const zSentryMutateIssuesBody = zIssueMutation;
+
+export const zSentryMutateIssuesPath = z.object({
+    org_slug: z.string(),
+    project_slug: z.string()
+});
+
+export const zSentryMutateIssuesQuery = z.object({
+    id: z.array(z.string())
+});
+
+/**
+ * The issue they were merged into, and those merged
+ */
+export const zSentryMutateIssuesResponse = zSentryMergeResponse;
+
 export const zReleasesListInProjectPath = z.object({
     org_slug: z.string(),
     project_slug: z.string()
@@ -3875,6 +4065,7 @@ export const zFeedbackListAllResponse = z.object({
         message: z.string(),
         name: z.string(),
         project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+        replay_id: z.nullable(z.string()),
         status: zIssueStatus,
         url: z.string()
     })),
@@ -4173,6 +4364,8 @@ export const zProjectsListResponse = z.object({
         rate_limit_per_hour: z.nullable(z.int()),
         rate_limit_per_minute: z.nullable(z.int()),
         rate_limited_event_count: z.int(),
+        replay_hydration_error_issues: z.boolean(),
+        replay_rage_click_issues: z.boolean(),
         resolve_age: z.nullable(z.int()),
         scrub_ip_addresses: z.boolean(),
         sentry_key: z.nullable(z.string()),
@@ -4583,6 +4776,7 @@ export const zFeedbackListResponse = z.object({
         message: z.string(),
         name: z.string(),
         project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+        replay_id: z.nullable(z.string()),
         status: zIssueStatus,
         url: z.string()
     })),
@@ -4714,6 +4908,17 @@ export const zIssuesBulkUpdatePath = z.object({
  * Number of issues updated
  */
 export const zIssuesBulkUpdateResponse = zBulkUpdateResponse;
+
+export const zIssuesMergeBody = zMergeIssues;
+
+export const zIssuesMergePath = z.object({
+    project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }))
+});
+
+/**
+ * The issue they were merged into, and those merged
+ */
+export const zIssuesMergeResponse = zMergeOutcome;
 
 export const zIssuesDeletePath = z.object({
     project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
@@ -4955,6 +5160,18 @@ export const zIssuesGetTagValuesPath = z.object({
  * Distinct values for the tag key, one entry per value (Sentry-compatible: a bare list, not wrapped)
  */
 export const zIssuesGetTagValuesResponse = z.array(zIssueTagValue);
+
+export const zIssuesUnmergeBody = zUnmergeIssue;
+
+export const zIssuesUnmergePath = z.object({
+    project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    issue_id: z.uuid()
+});
+
+/**
+ * The issue the hashes left, and the new one
+ */
+export const zIssuesUnmergeResponse = zUnmergeOutcome;
 
 export const zIssuesListUserReportsPath = z.object({
     project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
@@ -5481,6 +5698,165 @@ export const zReleasesNewIssuesQuery = z.object({
  * Issues first seen in this release, most recent first
  */
 export const zReleasesNewIssuesResponse = z.array(zIssueResponse);
+
+export const zReplaysListPath = z.object({
+    project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }))
+});
+
+export const zReplaysListQuery = z.object({
+    page: z.optional(z.int().check(z.gte(1))),
+    per_page: z.optional(z.int().check(z.gte(1), z.lte(100))),
+    issue_id: z.nullish(z.uuid()),
+    sort: z.optional(zReplaySort),
+    order: z.optional(zSortOrder),
+    query: z.nullish(z.string()),
+    selector: z.nullish(z.string()),
+    has: z.nullish(z.string()),
+    browser: z.nullish(z.string()),
+    os: z.nullish(z.string()),
+    environment: z.nullish(z.string()),
+    release: z.nullish(z.string()),
+    duration_min: z.nullish(z.int()),
+    duration_max: z.nullish(z.int()),
+    errors_min: z.nullish(z.int()),
+    errors_max: z.nullish(z.int()),
+    dead_clicks_min: z.nullish(z.int()),
+    dead_clicks_max: z.nullish(z.int()),
+    rage_clicks_min: z.nullish(z.int()),
+    rage_clicks_max: z.nullish(z.int())
+});
+
+/**
+ * Offset-based paginated response wrapper
+ */
+export const zReplaysListResponse = z.object({
+    items: z.array(z.object({
+        activity: z.int(),
+        browser: z.nullable(z.string()),
+        count_dead_clicks: z.int(),
+        count_errors: z.int(),
+        count_rage_clicks: z.int(),
+        count_urls: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+        duration: z.int(),
+        environment: z.nullable(z.string()),
+        finished_at: z.iso.datetime({ offset: true }),
+        id: z.string(),
+        os: z.nullable(z.string()),
+        release: z.nullable(z.string()),
+        segment_count: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+        started_at: z.iso.datetime({ offset: true }),
+        url: z.nullable(z.string()),
+        user: z.nullable(z.string())
+    })),
+    page: z.int(),
+    per_page: z.int(),
+    total_count: z.int(),
+    total_pages: z.int()
+});
+
+export const zReplaysFacetsPath = z.object({
+    project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }))
+});
+
+/**
+ * Every value the replays hold, per filter
+ */
+export const zReplaysFacetsResponse = zReplayFacets;
+
+export const zReplaysSelectorsPath = z.object({
+    project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }))
+});
+
+export const zReplaysSelectorsQuery = z.object({
+    page: z.optional(z.int().check(z.gte(1))),
+    per_page: z.optional(z.int().check(z.gte(1), z.lte(100)))
+});
+
+/**
+ * Offset-based paginated response wrapper
+ */
+export const zReplaysSelectorsResponse = z.object({
+    items: z.array(z.object({
+        count_dead_clicks: z.int(),
+        count_rage_clicks: z.int(),
+        dom_element: z.string()
+    })),
+    page: z.int(),
+    per_page: z.int(),
+    total_count: z.int(),
+    total_pages: z.int()
+});
+
+export const zReplaysDeletePath = z.object({
+    project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    replay_id: z.string()
+});
+
+/**
+ * Deleted
+ */
+export const zReplaysDeleteResponse = z.void();
+
+export const zReplaysGetPath = z.object({
+    project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    replay_id: z.string()
+});
+
+/**
+ * The replay
+ */
+export const zReplaysGetResponse = zReplay;
+
+export const zReplaysErrorsPath = z.object({
+    project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    replay_id: z.string()
+});
+
+/**
+ * The replay's errors, oldest first
+ */
+export const zReplaysErrorsResponse = z.array(zReplayError);
+
+export const zReplaysRecordingPath = z.object({
+    project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    replay_id: z.string()
+});
+
+/**
+ * The rrweb events of each segment, in segment order
+ */
+export const zReplaysRecordingResponse = z.array(z.array(z.unknown()));
+
+export const zReplaysTagsPath = z.object({
+    project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    replay_id: z.string()
+});
+
+/**
+ * The replay's tags, by key
+ */
+export const zReplaysTagsResponse = z.array(zReplayTag);
+
+export const zReplaysTracesPath = z.object({
+    project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    replay_id: z.string()
+});
+
+/**
+ * The transactions of the replay's traces, oldest first
+ */
+export const zReplaysTracesResponse = z.array(zReplayTransaction);
+
+export const zReplaysVideoPath = z.object({
+    project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
+    replay_id: z.string(),
+    segment_id: z.int().check(z.gte(0), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }))
+});
+
+/**
+ * The MP4 of the screen during the segment
+ */
+export const zReplaysVideoResponse = zVideoBytes;
 
 export const zSessionsGetStatsPath = z.object({
     project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }))
@@ -6395,6 +6771,8 @@ export const zStorageGetProjectsResponse = z.array(z.object({
     metrics_count: z.int(),
     project_id: z.int().check(z.minimum(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }), z.maximum(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })),
     project_name: z.string(),
+    replays_bytes: z.int(),
+    replays_count: z.int(),
     source_maps_count: z.int(),
     spans_count: z.int(),
     transactions_bytes: z.int(),

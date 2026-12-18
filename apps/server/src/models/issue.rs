@@ -160,6 +160,9 @@ pub struct FeedbackResponse {
     /// The SDK id of the error event it is about.
     #[cfg_attr(feature = "openapi", schema(required, value_type = Option<String>))]
     pub associated_event_id: Option<String>,
+    /// The session replay it was sent from.
+    #[cfg_attr(feature = "openapi", schema(required))]
+    pub replay_id: Option<String>,
     pub created_at: DateTime<Utc>,
     /// Files sent with it, such as a screenshot.
     pub attachments: Vec<crate::models::AttachmentInfo>,
@@ -179,6 +182,7 @@ impl FeedbackResponse {
                 .to_string()
         };
         let associated = text("associated_event_id");
+        let replay = text("replay_id");
         Self {
             id: issue.id,
             project_id: issue.project_id,
@@ -188,6 +192,7 @@ impl FeedbackResponse {
             contact_email: text("contact_email"),
             url: text("url"),
             associated_event_id: (!associated.is_empty()).then_some(associated),
+            replay_id: (!replay.is_empty()).then_some(replay),
             created_at: issue.first_seen,
             attachments,
         }
@@ -444,6 +449,48 @@ impl BulkDeleteIssues {
             Self::Filter { .. } => Ok(()),
         }
     }
+}
+
+/// Merge request: the issues to fold into one. The one with the most events
+/// becomes the primary, as in Sentry.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct MergeIssues {
+    #[schemars(description = "Issue IDs to merge, at least two")]
+    pub ids: Vec<Uuid>,
+}
+
+impl MergeIssues {
+    /// Rejects the request if `ids` exceeds [`MAX_BULK_IDS`].
+    pub fn validate_size(&self) -> AppResult<()> {
+        validate_bulk_ids_size(&self.ids)
+    }
+}
+
+/// Unmerge request: the grouping hashes (`grouping_key_hash`, as
+/// `GET .../hashes` lists them) to move to a new issue.
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct UnmergeIssue {
+    #[schemars(description = "Grouping hashes of the issue to move to a new issue")]
+    pub hashes: Vec<String>,
+}
+
+impl UnmergeIssue {
+    /// Rejects the request if `hashes` exceeds [`MAX_BULK_IDS`].
+    pub fn validate_size(&self) -> AppResult<()> {
+        validate_bulk_hashes_size(self.hashes.len())
+    }
+}
+
+/// Rejects more hashes than a bulk request takes ids.
+pub fn validate_bulk_hashes_size(count: usize) -> AppResult<()> {
+    if count > MAX_BULK_IDS {
+        return Err(AppError::Validation(format!(
+            "Too many hashes: {count} (max {MAX_BULK_IDS})"
+        )));
+    }
+    Ok(())
 }
 
 impl UpdateIssueState {

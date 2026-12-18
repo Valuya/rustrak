@@ -377,8 +377,10 @@ Every method, grouped as it hangs off the client (`client.issues.list(...)`).
 | `issues.listAll({ query? })` | `GET /api/issues` | Lists issues across every project the reader can read issues on, in the same shape and pages as a project's list. |
 | `issues.listUserReports({ path, query? })` | `GET /api/projects/{project_id}/issues/{issue_id}/user-reports` | List user feedback for an issue. |
 | `issues.markSeen({ path })` | `POST /api/projects/{project_id}/issues/{issue_id}/seen` | Mark the issue as seen by the current user. |
+| `issues.merge({ path, body })` | `POST /api/projects/{project_id}/issues/merge` | Merges issues into one, as Sentry's Merge: the one with the most events takes the others' events, grouping keys and counts, and they are deleted. |
 | `issues.setBookmark({ path, body })` | `PUT /api/projects/{project_id}/issues/{issue_id}/bookmark` | Set/clear the per-user bookmark. |
 | `issues.setSubscription({ path, body })` | `PUT /api/projects/{project_id}/issues/{issue_id}/subscription` | Set/clear the per-user subscription. |
+| `issues.unmerge({ path, body })` | `POST /api/projects/{project_id}/issues/{issue_id}/unmerge` | Moves some of an issue's grouping hashes to a new issue, as Sentry's unmerge: their events go with them, and so do their next ones. |
 | `issues.update({ path, body })` | `PATCH /api/projects/{project_id}/issues/{issue_id}` | Updates issue state (resolve, mute, etc.) |
 
 ### Logs
@@ -473,6 +475,21 @@ Every method, grouped as it hangs off the client (`client.issues.list(...)`).
 | `releases.previousWithCommits({ path })` | `GET /api/0/organizations/{org_slug}/releases/{version}/previous-with-commits/` | The release before this one that has commits, or `{}`: where `sentry-cli releases set-commits` starts reading git. |
 | `releases.updateInOrganization({ path, body })` | `PUT /api/0/organizations/{org_slug}/releases/{version}/` | Updates a release in every project that has it: `ref`, `url` and `dateReleased`, which is what `sentry-cli releases finalize` sends. |
 
+### Replays
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `replays.delete({ path })` | `DELETE /api/projects/{project_id}/replays/{replay_id}` | Deletes a session replay and its recording. |
+| `replays.errors({ path })` | `GET /api/projects/{project_id}/replays/{replay_id}/errors` | Lists the errors sent while a replay was recording, each with its issue. |
+| `replays.facets({ path })` | `GET /api/projects/{project_id}/replays/facets` | Returns the browsers, systems, environments and releases a project's replays were recorded on, for the list's filters. |
+| `replays.get({ path })` | `GET /api/projects/{project_id}/replays/{replay_id}` | Returns one session replay. |
+| `replays.list({ path, query? })` | `GET /api/projects/{project_id}/replays` | Lists a project's session replays, the latest started first unless sorted. |
+| `replays.recording({ path })` | `GET /api/projects/{project_id}/replays/{replay_id}/recording` | Returns a replay's recording: one array of rrweb events per segment, as Sentry's `recording-segments` does. |
+| `replays.selectors({ path, query? })` | `GET /api/projects/{project_id}/replays/selectors` | Ranks the elements of a project's pages that clicks went unanswered on: its dead and rage clicks, by element, the most dead first. |
+| `replays.tags({ path })` | `GET /api/projects/{project_id}/replays/{replay_id}/tags` | Lists a replay's tags, each key with every value it took across the replay's segments, sorted by key. |
+| `replays.traces({ path })` | `GET /api/projects/{project_id}/replays/{replay_id}/traces` | Lists the transactions of the traces a replay recorded, oldest first. |
+| `replays.video({ path })` | `GET /api/projects/{project_id}/replays/{replay_id}/videos/{segment_id}` | Returns the video of a mobile replay's segment. |
+
 ### Saved Views
 
 | Method | Endpoint | Description |
@@ -505,8 +522,10 @@ Every method, grouped as it hangs off the client (`client.issues.list(...)`).
 | `sentry.listOrganizations()` | `GET /api/0/organizations/` | The organizations the token belongs to (Sentry's `OrganizationIndexEndpoint`): always the one synthetic org. |
 | `sentry.listProjects({ query? })` | `GET /api/0/projects/` | The projects the token can see, newest first (Sentry's `ProjectIndexEndpoint`, `core/endpoints/project_index.py`). |
 | `sentry.listRepos({ path })` | `GET /api/0/organizations/{org_slug}/repos/` | The code repositories connected to the organization (Sentry's `OrganizationRepositoriesEndpoint`). |
+| `sentry.mutateIssues({ path, query, body })` | `PUT /api/0/projects/{org_slug}/{project_slug}/issues/` | Merges the issues named by `id` into one (Sentry's `ProjectGroupIndexEndpoint.put` with `merge`). |
 | `sentry.openIssue({ path })` | `GET /{org_slug}/{project_slug}/issues/{issue_id}` | The issue page GitLab's "View in Sentry" opens: Sentry redirects this legacy path to the issue (`static/app/router/routes.tsx`), Rustrak to its dashboard. |
 | `sentry.submitUserFeedback({ path, body })` | `POST /api/0/projects/{org_slug}/{project_slug}/user-feedback/` | Submit a user report about an error event (Sentry's `ProjectUserReportsEndpoint`, `feedback/endpoints/project_user_reports.py`). |
+| `sentry.unmergeHashes({ path, query })` | `DELETE /api/0/issues/{issue_id}/hashes/` | Moves the grouping hashes named by `id` to a new issue (Sentry's `GroupHashesEndpoint.delete`). |
 | `sentry.updateIssue({ path, body })` | `PUT /api/0/issues/{issue_id}/` | Sets an issue's status and returns the issue (Sentry's `GroupDetailsEndpoint.put`). |
 
 ### Sessions

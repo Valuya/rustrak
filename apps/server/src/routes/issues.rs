@@ -6,7 +6,9 @@ use crate::db::DbPool;
 use crate::error::{AppError, AppResult};
 use crate::models::IssueResponse;
 use crate::models::rbac::{Action, ProjectScope, Resource};
-use crate::models::{BulkDeleteIssues, BulkUpdateIssues, UpdateIssueState};
+use crate::models::{
+    BulkDeleteIssues, BulkUpdateIssues, MergeIssues, UnmergeIssue, UpdateIssueState,
+};
 use crate::pagination::{
     IssueCategory, IssueFilter, IssueSort, OffsetPaginatedResponse, SortOrder,
 };
@@ -75,7 +77,7 @@ pub struct ListIssuesQuery {
     #[serde(default)]
     pub filter: IssueFilter,
 
-    /// Issue category: error (default), feedback or performance
+    /// Issue category: error (default), feedback, performance or frontend
     #[serde(default)]
     pub category: IssueCategory,
 
@@ -738,6 +740,94 @@ pub async fn bulk_update_issues(
     Ok(HttpResponse::Ok().json(json!({ "updated": updated })))
 }
 
+/// Merges issues into one, as Sentry's Merge: the one with the most events
+/// takes the others' events, grouping keys and counts, and they are deleted.
+#[cfg_attr(feature = "openapi", utoipa::path(
+    post,
+    path = "/api/projects/{project_id}/issues/merge",
+    operation_id = "issues.merge",
+    tag = "Issues",
+    params(("project_id" = i32, Path, description = "Project ID")),
+    request_body = crate::models::MergeIssues,
+    responses(
+        (status = 200, description = "The issue they were merged into, and those merged", body = crate::services::MergeOutcome),
+        (status = 400, description = "Fewer than two issues of the project, a non-error issue, or too many ids", body = crate::error::ErrorResponse),
+        (status = 401, description = "Unauthorized", body = crate::error::ErrorResponse),
+        (status = 404, description = "Project not found", body = crate::error::ErrorResponse),
+    ),
+    security(("bearer_auth" = [])),
+))]
+pub async fn merge_issues(
+    pool: web::Data<DbPool>,
+    processors: web::Data<crate::digest::processors::Processors>,
+    path: web::Path<i32>,
+    body: AppResult<web::Json<MergeIssues>>,
+    actor: ApiActor,
+) -> AppResult<HttpResponse> {
+    let project_id = path.into_inner();
+    actor.require(Resource::Issues, Action::Update, Some(project_id))?;
+    let body = body?;
+    body.validate_size()?;
+    let project = ProjectService::get_by_id(pool.get_ref(), project_id).await?;
+
+    let outcome = crate::services::IssueMergeService::merge(
+        pool.get_ref(),
+        &processors.errors,
+        project_id,
+        &project.slug,
+        &body.ids,
+        actor.user_id(),
+    )
+    .await?;
+    Ok(HttpResponse::Ok().json(outcome))
+}
+
+/// Moves some of an issue's grouping hashes to a new issue, as Sentry's
+/// unmerge: their events go with them, and so do their next ones.
+#[cfg_attr(feature = "openapi", utoipa::path(
+    post,
+    path = "/api/projects/{project_id}/issues/{issue_id}/unmerge",
+    operation_id = "issues.unmerge",
+    tag = "Issues",
+    params(
+        ("project_id" = i32, Path, description = "Project ID"),
+        ("issue_id" = uuid::Uuid, Path, description = "Issue ID"),
+    ),
+    request_body = crate::models::UnmergeIssue,
+    responses(
+        (status = 200, description = "The issue the hashes left, and the new one", body = crate::services::UnmergeOutcome),
+        (status = 400, description = "No hash, a hash of another issue, every hash of the issue, or no event left for them", body = crate::error::ErrorResponse),
+        (status = 401, description = "Unauthorized", body = crate::error::ErrorResponse),
+        (status = 404, description = "Not found", body = crate::error::ErrorResponse),
+    ),
+    security(("bearer_auth" = [])),
+))]
+pub async fn unmerge_issue(
+    pool: web::Data<DbPool>,
+    processors: web::Data<crate::digest::processors::Processors>,
+    path: web::Path<(i32, Uuid)>,
+    body: AppResult<web::Json<UnmergeIssue>>,
+    actor: ApiActor,
+) -> AppResult<HttpResponse> {
+    let (project_id, issue_id) = path.into_inner();
+    actor.require(Resource::Issues, Action::Update, Some(project_id))?;
+    let body = body?;
+    body.validate_size()?;
+    let project = ProjectService::get_by_id(pool.get_ref(), project_id).await?;
+
+    let outcome = crate::services::IssueUnmergeService::unmerge(
+        pool.get_ref(),
+        &processors.errors,
+        project_id,
+        &project.slug,
+        issue_id,
+        &body.hashes,
+        actor.user_id(),
+    )
+    .await?;
+    Ok(HttpResponse::Ok().json(outcome))
+}
+
 /// Deletes many issues at once, selected by id or by filter.
 #[cfg_attr(feature = "openapi", utoipa::path(
     delete,
@@ -1154,12 +1244,18 @@ pub mod resp {
         create_issue_user_report,
         bulk_update_issues,
         bulk_delete_issues,
+        merge_issues,
+        unmerge_issue,
     ),
     components(schemas(
         crate::models::IssueResponse,
         crate::models::UpdateIssueState,
         crate::models::BulkUpdateIssues,
         crate::models::BulkDeleteIssues,
+        crate::models::MergeIssues,
+        crate::services::MergeOutcome,
+        crate::models::UnmergeIssue,
+        crate::services::UnmergeOutcome,
         crate::models::grouping::Grouping,
         crate::services::issue::IssueAggregates,
         crate::services::issue::TagSummary,
@@ -1192,7 +1288,9 @@ pub fn configure_project(cfg: &mut web::ServiceConfig) {
         .route("/issues", web::get().to(list_issues))
         .route("/issues", web::put().to(bulk_update_issues))
         .route("/issues", web::delete().to(bulk_delete_issues))
+        .route("/issues/merge", web::post().to(merge_issues))
         .route("/issues/{issue_id}/hashes", web::get().to(get_issue_hashes))
+        .route("/issues/{issue_id}/unmerge", web::post().to(unmerge_issue))
         .route(
             "/issues/{issue_id}/aggregates",
             web::get().to(get_issue_aggregates),

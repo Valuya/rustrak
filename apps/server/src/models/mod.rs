@@ -116,6 +116,7 @@ pub mod monitor;
 pub mod project;
 pub mod rbac;
 pub mod release;
+pub mod replay;
 pub mod resolution;
 pub mod role;
 pub mod saved_view;
@@ -155,9 +156,9 @@ pub use invitation::{
     AcceptInvitation, CreateInvitation, Invitation, InvitationResponse, InvitationStatus,
 };
 pub use issue::{
-    BulkDeleteIssues, BulkUpdateIssues, FeedbackResponse, Issue, IssueResponse, STATUS_IGNORED,
-    STATUS_RESOLVED, STATUS_UNRESOLVED, StatusChange, StatusDetailsUpdate, UpdateIssueState,
-    status_change, substatus_valid_for_status,
+    BulkDeleteIssues, BulkUpdateIssues, FeedbackResponse, Issue, IssueResponse, MergeIssues,
+    STATUS_IGNORED, STATUS_RESOLVED, STATUS_UNRESOLVED, StatusChange, StatusDetailsUpdate,
+    UnmergeIssue, UpdateIssueState, status_change, substatus_valid_for_status,
 };
 pub use log::{LogAttribute, LogAttributeType, LogResponse, LogVolumePoint};
 pub use project::{
@@ -170,6 +171,7 @@ pub use release::{
     ReleaseProject, ReleaseResponse, ReleaseSummary, UpdateOrgRelease, UpdateRelease,
     is_valid_environment, is_valid_version,
 };
+pub use replay::{Replay, ReplayError, ReplayFacets, ReplaySelector, ReplayTag, ReplayTransaction};
 pub use role::{Permission, PersonalAccess, PluginGrant, Role, RoleAssignment, grants_of};
 pub use span_v2::{SpanV2Entry, parse_span_v2_container};
 pub use stats::{EventTimeseriesPoint, MetricDelta, ProjectStatsSummary};

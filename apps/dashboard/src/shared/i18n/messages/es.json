@@ -192,6 +192,7 @@
     "close": "cerrar",
     "hidePages": "ocultar páginas",
     "cronsDescription": "Tareas programadas y cómo fueron sus ejecuciones.",
+    "replaysDescription": "Lo que los usuarios vieron e hicieron antes de un error.",
     "uptimeDescription": "URL que el servidor consulta y si responden.",
     "feedbackDescription": "Lo que tus usuarios han reportado desde la app.",
     "rolesDescription": "Define qué puede hacer cada rol",
@@ -495,7 +496,8 @@
       "markSpam": "Marcar como spam",
       "moveToInbox": "Mover a la bandeja de entrada",
       "resolveInCurrentRelease": "Resolver en la release actual",
-      "resolveInAnotherRelease": "Resolver en otra release…"
+      "resolveInAnotherRelease": "Resolver en otra release…",
+      "merge": "Fusionar"
     },
     "archiveMenu": {
       "label": "Más formas de archivar",
@@ -522,7 +524,8 @@
       "deleteManyFailed": "No se pudieron eliminar los problemas",
       "bookmarkFailed": "No se pudo actualizar el marcador",
       "subscriptionFailed": "No se pudo actualizar la suscripción",
-      "priorityFailed": "No se pudo actualizar la prioridad"
+      "priorityFailed": "No se pudo actualizar la prioridad",
+      "mergeFailed": "No se pudieron fusionar los problemas"
     },
     "selectedCount": "{count, plural, =1 {# seleccionado} other {# seleccionados}}",
     "clearSelection": "Borrar selección",
@@ -583,7 +586,10 @@
       "resolvedByAge": "resolvió este issue por inactividad",
       "resolvedByAgeHours": "resolvió este issue tras {count, plural, one {# hora} other {# horas}} de inactividad",
       "resolvedByAgeDays": "resolvió este issue tras {count, plural, one {# día} other {# días}} de inactividad",
-      "viaPlugin": "vía {plugin}"
+      "viaPlugin": "vía {plugin}",
+      "merged": "{count, plural, =1 {fusionó # problema en este} other {fusionó # problemas en este}}",
+      "unmergedTo": "{count, plural, =1 {movió # hash a {shortId}} other {movió # hashes a {shortId}}}",
+      "unmergedFrom": "separó esta incidencia de {shortId}"
     },
     "issueStatus": {
       "new": "Nuevo",
@@ -639,7 +645,12 @@
         "muted": "Archivados",
         "all": "Todos"
       },
-      "project": "Proyecto"
+      "project": "Proyecto",
+      "category": "Categoría",
+      "categories": {
+        "performance": "Rendimiento",
+        "frontend": "Frontend"
+      }
     },
     "detail": {
       "linkCopied": "Enlace copiado",
@@ -658,9 +669,11 @@
       "properties": "Propiedades",
       "tags": "Tags",
       "code": "Código",
+      "replays": "Replays",
       "activity": "Actividad",
       "resolvedInNextRelease": "En la próxima release",
-      "resolvedInRelease": "En {version}"
+      "resolvedInRelease": "En {version}",
+      "hashes": "Hashes de agrupación"
     },
     "resolveInRelease": {
       "title": "Resolver en una release",
@@ -674,6 +687,20 @@
       "searchPlaceholder": "Filtrar por versión",
       "loadFailed": "No se pudieron cargar las releases",
       "noMatch": "Ninguna release coincide."
+    },
+    "mergeDialog": {
+      "title": "{count, plural, other {¿Fusionar # problemas?}}",
+      "description": "El problema con más eventos conserva los eventos y la agrupación de los demás, así que sus próximos eventos llegarán a él. Los demás se eliminan.",
+      "cancel": "Cancelar",
+      "confirm": "Fusionar",
+      "merging": "Fusionando..."
+    },
+    "hashes": {
+      "select": "Seleccionar este hash",
+      "unmerge": "Separar",
+      "unmerging": "Separando…",
+      "unmerged": "{count, plural, =1 {# hash movido a una nueva incidencia} other {# hashes movidos a una nueva incidencia}}",
+      "unmergeFailed": "No se pudo separar"
     }
   },
   "roles": {
@@ -926,6 +953,7 @@
       "metrics": "Métricas",
       "settings": "Configuración",
       "crons": "Crons",
+      "replays": "Replays",
       "uptime": "Uptime",
       "feedback": "Feedback de usuarios",
       "groupTriage": "Triaje",
@@ -1377,6 +1405,10 @@
         "name": "Escalando",
         "description": "Un issue que archivaste hasta que escale recibe más eventos de lo normal."
       },
+      "resolved": {
+        "name": "Resuelto",
+        "description": "Se resuelve un problema, a mano o porque un monitor se recupera."
+      },
       "metric_monitor": {
         "name": "Umbral de métrica",
         "description": "Una métrica cruza un umbral en una ventana. Abre un issue."
@@ -1389,11 +1421,14 @@
         "regression": "Cuando <strong>vuelve un problema resuelto</strong>",
         "new_feedback": "Cuando <strong>un usuario envía feedback</strong>",
         "new_event": "Cuando llega <strong>cualquier evento</strong>",
-        "escalating": "Cuando <strong>un issue archivado escala</strong>"
+        "escalating": "Cuando <strong>un issue archivado escala</strong>",
+        "resolved": "Cuando <strong>se resuelve un problema</strong>"
       },
+      "whenAny": "En caso de <strong>{triggers}</strong>",
       "inEnvironments": " en <strong>{envs}</strong>",
       "atLevel": ", de nivel <strong>{level}</strong> o superior",
       "afterEvents": ", al llegar a <strong>{count} eventos</strong>",
+      "newIssuesAfterEvents": ", los problemas nuevos solo al llegar a <strong>{count} eventos</strong>",
       "notify": ", avisa a <strong>{channels}</strong>",
       "notifyNobody": ", <strong>todavía no avisa a nadie</strong>",
       "atMostOnce": {
@@ -1552,6 +1587,7 @@
       "new_feedback": "Enterarme del feedback de usuarios",
       "new_event": "Enterarte de cada evento",
       "escalating": "Entérate de los issues que escalan",
+      "resolved": "Enterarme cuando se resuelven problemas",
       "metric_monitor": "Cuando una métrica cruza un umbral"
     },
     "table": {
@@ -1562,7 +1598,7 @@
       "frequency": "Como mucho",
       "lastSent": "Último disparo",
       "active": "Activa",
-      "afterEvents": "tras {count} eventos"
+      "afterEvents": "problemas nuevos tras {count} eventos"
     },
     "detail": {
       "created": "Creada",
@@ -1730,6 +1766,168 @@
     },
     "search": "Buscar versiones…",
     "environment": "Entorno"
+  },
+  "replays": {
+    "title": "Replays",
+    "count": "{count, plural, =1 {# replay} other {# replays}}",
+    "errorCount": "{count, plural, =0 {sin errores} =1 {# error} other {# errores}}",
+    "emptyPage": "No hay replays en esta página",
+    "empty": {
+      "title": "Aún no hay replays",
+      "description": "Añade <code>replayIntegration()</code> al SDK del navegador, pon <code>replaysSessionSampleRate</code> o <code>replaysOnErrorSampleRate</code> por encima de 0 y las sesiones empezarán a llegar aquí. Las apps móviles envían las suyas al activar Session Replay en el SDK de Android o iOS."
+    },
+    "columns": {
+      "replay": "Replay",
+      "duration": "Duración",
+      "errors": "Errores",
+      "os": "Sistema",
+      "browser": "Navegador",
+      "deadClicks": "Clics muertos",
+      "rageClicks": "Rage clicks",
+      "element": "Elemento",
+      "activity": "Actividad"
+    },
+    "meta": {
+      "listTitle": "Replays · {project}",
+      "detailTitle": "Replay {replay} · {project}"
+    },
+    "player": {
+      "play": "Reproducir",
+      "pause": "Pausar",
+      "position": "Posición",
+      "speed": "Velocidad",
+      "empty": "Este replay aún no tiene nada que reproducir.",
+      "skipInactive": "Saltar inactividad",
+      "fullscreen": "Pantalla completa",
+      "back10": "Retroceder 10 segundos",
+      "forward10": "Avanzar 10 segundos",
+      "pages": "Páginas visitadas",
+      "exitFullscreen": "Salir de pantalla completa",
+      "copyLink": "Copiar enlace a este momento",
+      "linkCopied": "Enlace copiado"
+    },
+    "openReplay": "Abrir replay",
+    "clipFailed": "No se pudo cargar el replay",
+    "allReplays": "Todos los replays",
+    "countOfIssue": "{count, plural, =1 {# replay de esta issue} other {# replays de esta issue}}",
+    "seeAll": "{count, plural, =1 {Ver el replay} other {Ver los # replays}}",
+    "panels": {
+      "console": "Consola",
+      "network": "Red",
+      "errors": "Errores",
+      "error": "Error",
+      "crumb": {
+        "click": "Clic",
+        "input": "Escritura",
+        "deadClick": "Clic muerto",
+        "rageClick": "Rage click",
+        "tap": "Toque",
+        "swipe": "Deslizamiento",
+        "scroll": "Desplazamiento",
+        "foreground": "App en primer plano",
+        "background": "App en segundo plano",
+        "connectivity": "Conectividad",
+        "battery": "Batería",
+        "orientation": "Orientación"
+      },
+      "empty": {
+        "console": "No hay nada en la consola.",
+        "network": "No se registraron peticiones.",
+        "errors": "Sin errores durante este replay."
+      },
+      "trace": "Trace",
+      "tags": "Tags"
+    },
+    "anonymous": "Anónimo",
+    "search": "Buscar por URL, usuario o tag...",
+    "environment": "Entorno",
+    "tabs": {
+      "replays": "Replays",
+      "selectors": "Selectores"
+    },
+    "selectors": {
+      "count": "{count, plural, one {# elemento} other {# elementos}}",
+      "empty": {
+        "title": "Sin clics muertos",
+        "description": "Aquí aparecerán, por elemento, los clics en enlaces y botones que no tuvieron respuesta en 7 segundos."
+      }
+    },
+    "countOfSelector": "{count, plural, one {# replay} other {# replays}} con clics muertos en {selector}",
+    "has": {
+      "label": "Tiene",
+      "errors": "Errores",
+      "deadClicks": "Clics muertos",
+      "rageClicks": "Rage clicks"
+    },
+    "actions": {
+      "more": "Más acciones",
+      "delete": "Eliminar",
+      "deleteTitle": "¿Eliminar este replay?",
+      "deleteDescription": "Su grabación se elimina con él. Los errores que capturó se conservan.",
+      "confirmDelete": "Eliminar",
+      "cancel": "Cancelar",
+      "deleted": "Replay eliminado",
+      "deleteFailed": "No se pudo eliminar el replay"
+    },
+    "memory": {
+      "used": "Memoria heap usada"
+    },
+    "network": {
+      "url": "URL",
+      "type": "Tipo",
+      "method": "Método",
+      "status": "Código de estado",
+      "unknown": "desconocido",
+      "requestSize": "Tamaño del body de la request",
+      "responseSize": "Tamaño del body de la response",
+      "duration": "Duración",
+      "requestHeaders": "Headers de la request",
+      "responseHeaders": "Headers de la response",
+      "query": "Parámetros de la query",
+      "requestBody": "Body de la request",
+      "responseBody": "Body de la response",
+      "urlSkipped": "Añade esta URL a networkDetailAllowUrls en replayIntegration() para capturar sus headers y bodies.",
+      "warning": {
+        "MAYBE_JSON_TRUNCATED": "El body era demasiado grande y se recortó.",
+        "TEXT_TRUNCATED": "El body era demasiado grande y se recortó.",
+        "BODY_PARSE_ERROR": "El SDK no pudo leer el body.",
+        "BODY_PARSE_TIMEOUT": "El SDK tardó demasiado en leer el body.",
+        "UNPARSEABLE_BODY_TYPE": "El SDK no puede capturar bodies de este tipo."
+      }
+    },
+    "trace": {
+      "failed": "No se pudieron cargar las trazas"
+    },
+    "tags": {
+      "failed": "No se pudieron cargar los tags"
+    },
+    "release": "Versión",
+    "durationSeconds": "Duración (segundos)",
+    "oldest": "Más antiguos primero",
+    "newest": "Más recientes primero",
+    "rageClickCount": "{count, plural, =1 {# rage click} other {# rage clicks}}",
+    "deadClickCount": "{count, plural, =1 {# clic muerto} other {# clics muertos}}",
+    "activity": {
+      "tab": "Actividad",
+      "all": "Todo",
+      "actions": "Acciones",
+      "search": "Buscar en la actividad...",
+      "filter": "Mostrar",
+      "empty": "No se grabaron clics ni texto escrito.",
+      "noMatch": "Nada coincide con la búsqueda.",
+      "events": "{count, plural, =1 {# evento} other {# eventos}}",
+      "more": "{count, plural, =1 {# más} other {# más}}",
+      "requests": "{count, plural, =1 {# petición} other {# peticiones}}",
+      "openIssue": "Abrir problema"
+    },
+    "details": {
+      "tab": "Detalles",
+      "session": "Sesión",
+      "user": "Usuario",
+      "started": "Inicio",
+      "id": "ID del replay",
+      "sdkOptions": "Opciones del SDK"
+    }
   },
   "transactions": {
     "measurements": {
@@ -1988,7 +2186,8 @@
       "uptime": "Checks de uptime",
       "crons": "Check-ins de cron",
       "sourceMaps": "Source maps",
-      "debugFiles": "Source maps y archivos de depuración"
+      "debugFiles": "Source maps y archivos de depuración",
+      "replays": "Session replays"
     },
     "overview": {
       "title": "Espacio usado",
@@ -2092,7 +2291,8 @@
       "emptyIssues": "{count, plural, =1 {# issue vacía} other {# issues vacías}}",
       "sourceMaps": "{count, plural, =1 {# source map sin usar} other {# source maps sin usar}}",
       "pluginRows": "{count, plural, =1 {# fila de plugins} other {# filas de plugins}}",
-      "debugFiles": "{count, plural, =1 {# archivo de depuración sin usar} other {# archivos de depuración sin usar}}"
+      "debugFiles": "{count, plural, =1 {# archivo de depuración sin usar} other {# archivos de depuración sin usar}}",
+      "replays": "{count, plural, =1 {# session replay} other {# session replays}}"
     },
     "deleteAction": "Borrar datos ahora",
     "kindHint": {
@@ -2102,7 +2302,8 @@
       "metrics": "Contadores, gauges y distribuciones",
       "uptime": "Peticiones a las URL monitorizadas",
       "crons": "Ejecuciones que han reportado tus tareas programadas",
-      "debugFiles": "Desde su última subida o uso: uno que aún simboliza errores se conserva"
+      "debugFiles": "Desde su última subida o uso: uno que aún simboliza errores se conserva",
+      "replays": "Lo que los usuarios vieron e hicieron, grabado por el navegador"
     },
     "delete": {
       "title": "Borrar datos ahora",
@@ -2480,7 +2681,14 @@
       "sectionAttachments": "Adjuntos",
       "attachmentDownload": "Descargar",
       "attachmentsFailed": "No se pudieron cargar los adjuntos",
-      "userFeedbackFailed": "No se pudo cargar el feedback de usuarios"
+      "userFeedbackFailed": "No se pudo cargar el feedback de usuarios",
+      "sectionReplay": "Session Replay",
+      "sectionEvidence": "Evidencia",
+      "evidence": {
+        "clicked_element": "Elemento pulsado",
+        "selector": "Ruta del selector",
+        "component_name": "Componente de React"
+      }
     },
     "feedback": {
       "title": "Feedback de usuarios",
@@ -2506,7 +2714,8 @@
       "page": "Página",
       "received": "Recibido",
       "openIssue": "Abrir como issue",
-      "back": "Volver a la lista"
+      "back": "Volver a la lista",
+      "replay": "Session Replay"
     },
     "spanCount": "{count, plural, =1 {# span} other {# spans}}",
     "metricDetail": {
@@ -2810,6 +3019,7 @@
         "logs": "Logs estructurados del SDK.",
         "metrics": "Contadores, gauges y distribuciones enviados por el SDK.",
         "crons": "Check-ins de tareas programadas.",
+        "replays": "Session replays: lo que los usuarios vieron e hicieron en el navegador.",
         "agents": "Trazas de agentes de IA: los spans gen_ai dentro del rendimiento."
       }
     },
@@ -2984,6 +3194,15 @@
         "none": "Aún no hay integraciones de los tipos que usa",
         "failed": "No se pudo cambiar la integración"
       }
+    },
+    "replayIssues": {
+      "title": "Problemas en replays",
+      "note": "Lo que Rustrak detecta en un replay y abre como un problema más.",
+      "rageClicks": "Rage clicks",
+      "rageClicksNote": "Alguien hizo clic cinco veces o más en el mismo enlace o botón y no pasó nada.",
+      "hydrationErrors": "Errores de hidratación",
+      "hydrationErrorsNote": "React detectó que el HTML del servidor no coincide con la página.",
+      "saveFailed": "No se pudo guardar el ajuste"
     }
   },
   "github": {
@@ -3455,7 +3674,8 @@
       "start": "Inicio",
       "status": "Estado",
       "spanId": "Id del span",
-      "missingInstrumentation": "instrumentación ausente"
+      "missingInstrumentation": "instrumentación ausente",
+      "replay": "Session Replay"
     },
     "overview": {
       "title": "Resumen",
@@ -3562,6 +3782,7 @@
       "alert-rules": "Reglas de alerta",
       "monitors": "Monitores cron",
       "uptime": "Monitores de uptime",
+      "replays": "Session replays",
       "project": "Ajustes del proyecto",
       "client-keys": "Claves del SDK (DSN)",
       "project-members": "Miembros del proyecto",
@@ -3644,6 +3865,7 @@
       "logs": "Flujo de logs del proyecto.",
       "metrics": "Métricas de la aplicación: contadores, gauges y distribuciones.",
       "sessions": "Salud de las releases: sesiones y usuarios sin crashes.",
+      "replays": "Session replays: lo que los usuarios vieron e hicieron en el navegador.",
       "releases": "Releases, sus commits y despliegues.",
       "source-maps": "Source maps y archivos de depuración para ver stack traces legibles.",
       "alert-rules": "Reglas que envían notificaciones por Slack, webhook o email cuando se cumplen sus condiciones.",
@@ -3850,6 +4072,7 @@
   "uptime": {
     "title": "Uptime",
     "newMonitor": "Nuevo monitor",
+    "newAlert": "Nueva alerta",
     "count": "{count, plural, =1 {# monitor} other {# monitores}}",
     "downCount": "{count, plural, =1 {# caído} other {# caídos}}",
     "never": "Nunca",
