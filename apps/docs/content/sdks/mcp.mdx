@@ -1,10 +1,10 @@
 ---
-description: "Rustrak's built-in MCP server lets Claude, Cursor, VS Code and other AI assistants read and triage your errors with 94 tools. Nothing to install."
+description: "Rustrak's built-in MCP server lets Claude, Cursor, VS Code and other AI assistants read and triage your errors with 102 tools. Nothing to install."
 ---
 
 # MCP server
 
-Rustrak has a built-in [Model Context Protocol](https://modelcontextprotocol.io) server. Turn it on and Claude, Cursor, VS Code or any other MCP client can read and triage your errors with 94 tools. There is nothing to install: the client connects to your Rustrak instance at `/mcp`.
+Rustrak has a built-in [Model Context Protocol](https://modelcontextprotocol.io) server. Turn it on and Claude, Cursor, VS Code or any other MCP client can read and triage your errors with 102 tools. There is nothing to install: the client connects to your Rustrak instance at `/mcp`.
 
 ```
 ┌─────────────────────┐   Streamable HTTP    ┌─────────────────────┐
@@ -155,6 +155,7 @@ claude mcp add --transport http rustrak https://your-rustrak.example.com/mcp \
 | `get_metric_timeseries` / `get_metric_aggregates` | One metric's aggregates over time, or over the whole window, split by an attribute |
 | `list_metric_samples` | One metric's samples, sorted by time or value, each with its trace |
 | `get_trace_summary` | How many errors, logs, spans and metrics a trace holds |
+| `list_replays` / `get_replay` / `list_replay_errors` | Session replays, filterable by URL, user, issue, errors or clicks, and the errors one recorded |
 | `get_agent_runs` / `get_agent_duration` | AI agent run counts and durations over time |
 | `get_agent_models_by_calls` / `get_agent_models_by_tokens` / `get_agent_tools` | Top models and tools |
 | `list_agent_traces` | AI agent traces with duration, tokens and tool calls |

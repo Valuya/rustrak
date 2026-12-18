@@ -1061,3 +1061,98 @@ async fn transactions_sent_late_are_still_the_replays() {
         test::read_body_json(test::call_service(&app, get(&uri, &token)).await).await;
     assert_eq!(traces[0]["transaction_name"], "/pay", "{traces}");
 }
+
+/// The JSON a tool printed, out of the JSON-RPC envelope around it.
+fn tool_output(body: &Value) -> Value {
+    let text = body["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no text content in {body}"));
+    serde_json::from_str(text).expect("tool output is JSON")
+}
+
+/// An assistant finds a replay, reads it and the errors it recorded, through
+/// the same handlers as the API.
+#[actix_web::test]
+async fn replays_and_their_errors_are_read_through_mcp() {
+    let s = setup().await;
+    let token = create_test_token(&s.db.pool).await;
+    let app = crate::common::app_with_config(&s.db.pool, s.config.clone()).await;
+    test::call_service(&app, crate::common::set_mcp(&token, true).to_request()).await;
+    let (replay, other) = (Uuid::new_v4(), Uuid::new_v4());
+    let at = |url: &str| serde_json::json!({ "urls": [url] });
+    test::call_service(
+        &app,
+        post_envelope(
+            &s,
+            segment_with(replay, 0, SNAPSHOT, at("https://shop.test/cart")),
+        ),
+    )
+    .await;
+    test::call_service(
+        &app,
+        post_envelope(
+            &s,
+            segment_with(other, 0, SNAPSHOT, at("https://shop.test/home")),
+        ),
+    )
+    .await;
+    let event_id = Uuid::new_v4().simple();
+    let event = format!(
+        r#"{{"event_id":"{event_id}","exception":{{"values":[{{"type":"Error","value":"boom"}}]}}}}"#
+    );
+    let body = format!(
+        "{{\"event_id\":\"{event_id}\",\"trace\":{{\"trace_id\":\"{}\",\"replay_id\":\"{}\"}}}}\n{{\"type\":\"event\",\"length\":{}}}\n{event}",
+        Uuid::new_v4().simple(),
+        replay.simple(),
+        event.len()
+    );
+    test::call_service(&app, post_envelope(&s, body.into_bytes())).await;
+    let issue_id: Uuid = crate::common::eventually(|| async {
+        sqlx::query_scalar("SELECT issue_id FROM events WHERE project_id = $1")
+            .bind(s.project_id)
+            .fetch_optional(&s.db.pool)
+            .await
+            .unwrap()
+    })
+    .await;
+    let call = |tool: &str, args: Value| {
+        let request = crate::common::call_tool(Some(&token), tool, args).to_request();
+        test::call_and_read_body_json::<_, _, Value>(&app, request)
+    };
+    let project = s.project_id;
+
+    let listed = call(
+        "list_replays",
+        serde_json::json!({ "project_id": project, "query": "cart" }),
+    )
+    .await;
+    let page = tool_output(&listed);
+    assert_eq!(page["total_count"], 1, "{listed}");
+    assert_eq!(page["items"][0]["id"], replay.to_string());
+
+    let got = call(
+        "get_replay",
+        serde_json::json!({ "project_id": project, "replay_id": replay.to_string() }),
+    )
+    .await;
+    let detail = tool_output(&got);
+    assert_eq!(detail["id"], replay.to_string(), "{got}");
+    assert_eq!(detail["count_errors"], 1);
+    assert_eq!(detail["url"], "https://shop.test/cart");
+
+    let errors = call(
+        "list_replay_errors",
+        serde_json::json!({ "project_id": project, "replay_id": replay.to_string() }),
+    )
+    .await;
+    let errors = tool_output(&errors);
+    assert_eq!(errors.as_array().map(Vec::len), Some(1), "{errors}");
+    assert_eq!(errors[0]["issue_id"], issue_id.to_string());
+
+    let missing = call(
+        "get_replay",
+        serde_json::json!({ "project_id": project, "replay_id": Uuid::new_v4().to_string() }),
+    )
+    .await;
+    assert_eq!(missing["result"]["isError"], true, "{missing}");
+}
