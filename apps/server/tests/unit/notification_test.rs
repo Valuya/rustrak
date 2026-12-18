@@ -264,11 +264,13 @@ fn test_payload() -> rustrak::models::AlertPayload {
             first_seen: chrono::Utc::now(),
             last_seen: chrono::Utc::now(),
             event_count: 1,
+            culprit: None,
         },
         issue_url: "https://example.com/test".to_string(),
         event: rustrak::models::EventInfo {
             id: "00000000000000000000000000000000".to_string(),
             url: "https://example.com/events/test".to_string(),
+            environment: None,
         },
         actor: "test".to_string(),
     }

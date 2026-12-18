@@ -505,6 +505,14 @@ impl Manifest {
                 return fail(format!("capabilities.host_settings {key}: {why}"));
             }
         }
+        // No world gives a plugin a way to send to Google Chat, so a
+        // setting or a direct kind of it would be one nothing can use.
+        let google_chat = crate::models::ProviderType::GoogleChat;
+        if self.integration_settings().any(|(_, k)| k == google_chat)
+            || self.capabilities.direct_integrations.contains(&google_chat)
+        {
+            return fail("google_chat is not an integration a plugin can send through");
+        }
         let mut core = HashSet::new();
         for perm in &self.capabilities.core {
             if !CORE_PERMISSIONS.contains(&perm.as_str()) || !core.insert(perm.as_str()) {

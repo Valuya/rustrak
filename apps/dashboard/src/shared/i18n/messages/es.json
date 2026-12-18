@@ -1066,6 +1066,7 @@
       "validHttpUrl": "Debe ser una URL http/https válida",
       "webhookUrlRequired": "La URL del webhook es obligatoria",
       "slackWebhookUrl": "Debe ser una URL de webhook de Slack válida (https://hooks.slack.com/...)",
+      "googleChatWebhookUrl": "Debe ser una URL de webhook de un espacio de Google Chat (https://chat.googleapis.com/v1/spaces/.../messages?key=...&token=...)",
       "validUrl": "Introduce una URL válida",
       "botTokenRequired": "El token de bot es obligatorio",
       "botTokenPrefix": "El token de bot debe empezar por xoxb-",
@@ -1258,6 +1259,19 @@
       "updated": "Integración de Slack actualizada",
       "created": "Integración de Slack creada"
     },
+    "googleChat": {
+      "description": "Cada webhook de espacio publica en su propio espacio. Todas las alertas de un mismo issue llegan al mismo hilo.",
+      "namePlaceholder": "p. ej., Espacio de Ops",
+      "webhookUrlLabel": "URL del webhook",
+      "webhookUrlPlaceholder": "https://chat.googleapis.com/v1/spaces/.../messages?key=...&token=...",
+      "webhookUrlDescription": "En Google Chat, abre el espacio, luego Apps e integraciones, Webhooks, Añadir webhook, y copia la URL. Se guarda como secreto y no se vuelve a mostrar.",
+      "testHint": "Envía un mensaje de prueba al espacio.",
+      "addIntegration": "Añadir integración",
+      "fieldWebhookUrl": "Esa URL de webhook",
+      "saveFailed": "No se pudo guardar la integración de Google Chat",
+      "updated": "Integración de Google Chat actualizada",
+      "created": "Integración de Google Chat creada"
+    },
     "email": {
       "titleNew": "Configurar correo electrónico (SMTP)",
       "titleEdit": "Editar integración de correo",
@@ -1318,6 +1332,9 @@
     "providers": {
       "slack": {
         "description": "Envía alertas a canales de Slack mediante webhook o token de bot."
+      },
+      "googleChat": {
+        "description": "Envía alertas a un espacio de Google Chat mediante su webhook entrante, un hilo por issue."
       },
       "email": {
         "description": "Envía alertas por correo SMTP a cualquier destinatario."

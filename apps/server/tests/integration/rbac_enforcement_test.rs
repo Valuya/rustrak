@@ -541,3 +541,101 @@ async fn creating_a_project_needs_the_permission_and_a_way_to_reach_it() {
         200
     );
 }
+
+/// A Google Chat webhook URL holds the space's key and token: no response
+/// returns it, an update that leaves it out keeps it, and only a space
+/// webhook on chat.googleapis.com is accepted.
+#[actix_web::test]
+async fn a_google_chat_webhook_url_is_a_secret() {
+    let db = TestDb::new().await;
+    let writer = user_with(
+        &db.pool,
+        &[
+            (Resource::Integrations, Action::Create),
+            (Resource::Integrations, Action::Update),
+        ],
+        None,
+    )
+    .await;
+    let app = crate::common::app(&db.pool).await;
+    let url =
+        "https://chat.googleapis.com/v1/spaces/AAAASPACE/messages?key=SECRETKEY&token=SECRETTOKEN";
+    let request = |method: test::TestRequest, uri: String, body: Value| {
+        method
+            .uri(&uri)
+            .insert_header(("Authorization", format!("Bearer {writer}")))
+            .set_json(body)
+            .to_request()
+    };
+
+    for bad in [
+        "https://evil.example/v1/spaces/A/messages?key=k&token=t",
+        "https://chat.googleapis.com.evil.example/v1/spaces/A/messages?key=k&token=t",
+        "http://chat.googleapis.com/v1/spaces/A/messages?key=k&token=t",
+    ] {
+        let res = test::call_service(
+            &app,
+            request(
+                test::TestRequest::post(),
+                "/api/integrations".into(),
+                serde_json::json!({
+                    "name": "chat", "provider_type": "google_chat",
+                    "credentials": { "webhook_url": bad },
+                }),
+            ),
+        )
+        .await;
+        assert!(res.status().is_client_error(), "{bad}: {}", res.status());
+    }
+
+    let created: Value = test::call_and_read_body_json(
+        &app,
+        request(
+            test::TestRequest::post(),
+            "/api/integrations".into(),
+            serde_json::json!({
+                "name": "chat", "provider_type": "google_chat",
+                "credentials": { "webhook_url": url },
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(created["provider_type"], "google_chat", "{created}");
+    assert_eq!(created["credentials"]["webhook_url"], "****", "{created}");
+    let id = created["id"].as_i64().unwrap();
+
+    for uri in [
+        "/api/integrations".to_string(),
+        format!("/api/integrations/{id}"),
+    ] {
+        let req = test::TestRequest::get()
+            .uri(&uri)
+            .insert_header(("Authorization", format!("Bearer {writer}")))
+            .to_request();
+        let body = test::call_and_read_body(&app, req).await;
+        let text = String::from_utf8_lossy(&body);
+        assert!(text.contains("chat"), "{uri}: {text}");
+        assert!(!text.contains("SECRET"), "{uri}: {text}");
+    }
+
+    // Renamed without the URL, then with the mask it read: the URL stays.
+    for credentials in [
+        serde_json::json!({}),
+        serde_json::json!({ "webhook_url": "****" }),
+    ] {
+        let res = test::call_service(
+            &app,
+            request(
+                test::TestRequest::patch(),
+                format!("/api/integrations/{id}"),
+                serde_json::json!({ "name": "chat-ops", "credentials": credentials }),
+            ),
+        )
+        .await;
+        assert_eq!(res.status(), 200);
+        let stored = rustrak::services::AlertService::get_channel(&db.pool, id as i32)
+            .await
+            .unwrap();
+        assert_eq!(stored.credentials["webhook_url"], url);
+    }
+}

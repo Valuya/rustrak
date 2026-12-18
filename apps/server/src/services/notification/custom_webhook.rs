@@ -196,11 +196,13 @@ impl CustomWebhookNotifier {
                 first_seen: now,
                 last_seen: now,
                 event_count: 1,
+                culprit: Some("checkout.submit".to_string()),
             },
             issue_url: "https://rustrak.example/issues/sample".to_string(),
             event: crate::models::EventInfo {
                 id: "00000000000000000000000000000000".to_string(),
                 url: "https://rustrak.example/events/sample".to_string(),
+                environment: Some("production".to_string()),
             },
             actor: "Rustrak".to_string(),
         };
@@ -379,11 +381,13 @@ mod tests {
                 first_seen: Utc::now(),
                 last_seen: Utc::now(),
                 event_count: 1,
+                culprit: None,
             },
             issue_url: "https://example.com/issues/abc-123".to_string(),
             event: crate::models::EventInfo {
                 id: "00000000000000000000000000000000".to_string(),
                 url: "https://example.com/events/test".to_string(),
+                environment: None,
             },
             actor: "Rustrak".to_string(),
         }

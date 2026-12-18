@@ -891,6 +891,7 @@ impl AlertService {
                 first_seen: issue.first_seen,
                 last_seen: issue.last_seen,
                 event_count: issue.digested_event_count,
+                culprit: Some(issue.culprit.clone()).filter(|c| !c.is_empty()),
             },
             issue_url: Self::build_issue_url(dashboard_url, project.id, issue.id),
             event: event_id.map_or_else(EventInfo::default, |id| EventInfo {
@@ -900,6 +901,7 @@ impl AlertService {
                     project.id,
                     id.simple()
                 ),
+                environment: facts.environment.map(str::to_string),
             }),
             actor: "Rustrak".to_string(),
         };
@@ -1390,9 +1392,13 @@ mod tests {
         // A retry queued before alerts named their event still sends.
         let legacy: AlertPayload = serde_json::from_value(stored.clone()).unwrap();
         assert_eq!(legacy.event.id, "");
+        // Nor before they carried the culprit and the environment.
+        assert_eq!(legacy.issue.culprit, None);
+        assert_eq!(legacy.event.environment, None);
 
         let mut stored = stored;
-        stored["event"] = json!({"id": "a".repeat(32), "url": "http://localhost/events/a"});
+        stored["event"] = json!({"id": "a".repeat(32), "url": "http://localhost/events/a", "environment": "production"});
+        stored["issue"]["culprit"] = json!("checkout.submit");
         let payload: AlertPayload = serde_json::from_value(stored.clone()).unwrap();
         assert_eq!(serde_json::to_value(payload).unwrap(), stored);
     }
