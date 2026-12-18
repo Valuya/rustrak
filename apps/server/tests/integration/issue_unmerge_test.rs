@@ -248,3 +248,76 @@ async fn sentry_endpoint_unmerges_by_hash() {
     .unwrap();
     assert_eq!(moved, 1);
 }
+
+/// The issue each of the project's replay errors points at, by the type of
+/// its event.
+async fn replay_error_issues(pool: &DbPool, project_id: i32) -> Vec<(String, Uuid)> {
+    sqlx::query_as::<_, (String, Uuid)>(
+        "SELECT e.calculated_type, r.issue_id FROM replay_errors r \
+         JOIN events e ON e.id = r.event_id WHERE r.project_id = $1 \
+         ORDER BY e.calculated_type",
+    )
+    .bind(project_id)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+#[actix_web::test]
+async fn merge_and_unmerge_carry_the_replays_errors() {
+    let db = crate::common::TestDb::new().await;
+    let project = create_project(&db.pool, "Replays").await;
+    let token = create_token(&db.pool).await;
+    let start = Utc::now() - Duration::hours(2);
+    let kept = ingest(&db.pool, project.id, "TypeError", "demo", start).await;
+    ingest(
+        &db.pool,
+        project.id,
+        "TypeError",
+        "demo",
+        start + Duration::minutes(1),
+    )
+    .await;
+    let other = ingest(
+        &db.pool,
+        project.id,
+        "RangeError",
+        "demo",
+        start + Duration::minutes(2),
+    )
+    .await;
+    // Every event was sent while one replay was recording.
+    sqlx::query(
+        "INSERT INTO replay_errors (event_id, project_id, replay_id, issue_id, is_error) \
+         SELECT id, project_id, $1, issue_id, TRUE FROM events WHERE project_id = $2",
+    )
+    .bind(Uuid::new_v4())
+    .bind(project.id)
+    .execute(&db.pool)
+    .await
+    .unwrap();
+
+    let (status, _) = merge(&db.pool, &token, project.id, &[kept, other]).await;
+    assert_eq!(status, 200);
+    let errors = replay_error_issues(&db.pool, project.id).await;
+    assert_eq!(errors.len(), 3);
+    assert!(
+        errors.iter().all(|(_, issue)| *issue == kept),
+        "the merged issue lists the replay of every event: {errors:?}"
+    );
+
+    let range_hash = hash_of(&db.pool, kept, "RangeError").await;
+    let (status, body) = unmerge(&db.pool, &token, project.id, kept, &[range_hash]).await;
+    assert_eq!(status, 200, "{body}");
+    let destination: Uuid = body["destination"].as_str().unwrap().parse().unwrap();
+    let errors = replay_error_issues(&db.pool, project.id).await;
+    assert_eq!(
+        errors,
+        vec![
+            ("RangeError".to_string(), destination),
+            ("TypeError".to_string(), kept),
+            ("TypeError".to_string(), kept),
+        ],
+        "each replay error follows its event"
+    );
+}

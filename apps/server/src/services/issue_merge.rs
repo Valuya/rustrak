@@ -271,7 +271,7 @@ fn merged_state(issues: &[Issue]) -> MergedState {
 /// Plans (PostgreSQL `EXPLAIN`): every statement finds the child's rows by
 /// an index that leads with its id, so a merge costs what the merged issues
 /// hold, never a scan of the project: `idx_groupings_issue`,
-/// `idx_events_issue_ingested`, `idx_alert_history_issue`,
+/// `idx_events_issue_ingested`, `idx_alert_history_issue`, `idx_replay_errors_issue`,
 /// `idx_user_reports_issue`, `idx_user_reports_feedback`, and the primary keys
 /// or unique keys of `issue_environments`, `issue_subscriptions`,
 /// `issue_bookmarks` and `issue_external_links` (an anti join on the last).
@@ -282,6 +282,9 @@ async fn move_child(connection: &mut Connection, primary: Uuid, child: Uuid) -> 
         "UPDATE groupings SET issue_id = $1 WHERE issue_id = $2",
         "UPDATE events SET issue_id = $1 WHERE issue_id = $2",
         "UPDATE alert_history SET issue_id = $1 WHERE issue_id = $2",
+        // No foreign key: left alone, the replays of the child's events
+        // would point at an issue that is gone.
+        "UPDATE replay_errors SET issue_id = $1 WHERE issue_id = $2",
     ] {
         sqlx::query(statement)
             .bind(primary)

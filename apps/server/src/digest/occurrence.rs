@@ -56,6 +56,13 @@ pub static HYDRATION_ERROR: Kind = Kind {
 };
 
 impl Kind {
+    /// The kind whose issues have `issue_type`, if the server raises them.
+    pub fn of_type(issue_type: &str) -> Option<&'static Self> {
+        [&N_PLUS_ONE, &RAGE_CLICK, &HYDRATION_ERROR]
+            .into_iter()
+            .find(|kind| kind.issue_type == issue_type)
+    }
+
     /// The grouping key of the issue `fingerprint` leads to.
     pub fn grouping_key(&self, fingerprint: &str) -> String {
         format!("{}:{fingerprint}", self.issue_type)
@@ -74,9 +81,7 @@ impl Occurrence {
     pub fn from_event(event: &Value) -> Option<Self> {
         let occurrence = event.get("occurrence")?;
         let issue_type = occurrence.get("type")?.as_str()?;
-        let kind = [&N_PLUS_ONE, &RAGE_CLICK, &HYDRATION_ERROR]
-            .into_iter()
-            .find(|kind| kind.issue_type == issue_type)?;
+        let kind = Kind::of_type(issue_type)?;
         let fingerprint = occurrence.get("fingerprint")?.get(0)?.as_str()?;
         Some(Self {
             kind,
