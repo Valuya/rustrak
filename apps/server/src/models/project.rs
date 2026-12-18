@@ -259,6 +259,9 @@ pub struct Project {
     /// Whether a React hydration error in a replay does (Sentry's
     /// `sentry:replay_hydration_error_issues`).
     pub replay_hydration_error_issues: bool,
+    /// Whether session replay recordings are scrubbed of sensitive values
+    /// as they are stored (Relay's recording scrubber).
+    pub scrub_replays: bool,
 }
 
 /// The longest auto-resolve age, in hours: Sentry's settings slider stops at
@@ -344,6 +347,12 @@ pub struct UpdateProject {
     /// Whether a React hydration error in a replay does (Sentry's
     /// `sentry:replay_hydration_error_issues`).
     pub replay_hydration_error_issues: Option<bool>,
+    /// Scrubs session replay recordings as they are stored: card numbers,
+    /// private keys, passwords in URLs, bearer tokens, social security
+    /// numbers, values under keys that name a secret, and IP addresses when
+    /// those are not stored either. On by default. Applies to what arrives
+    /// from then on.
+    pub scrub_replays: Option<bool>,
 }
 
 /// Keeps a missing key (`None`) apart from an explicit `null` (`Some(None)`),
@@ -418,6 +427,8 @@ pub struct ProjectResponse {
     /// Whether a React hydration error in a replay does (Sentry's
     /// `sentry:replay_hydration_error_issues`).
     pub replay_hydration_error_issues: bool,
+    /// Whether session replay recordings are scrubbed as they are stored.
+    pub scrub_replays: bool,
 }
 
 impl Project {
@@ -459,6 +470,7 @@ impl Project {
             scrub_ip_addresses: self.scrub_ip_addresses,
             replay_rage_click_issues: self.replay_rage_click_issues,
             replay_hydration_error_issues: self.replay_hydration_error_issues,
+            scrub_replays: self.scrub_replays,
             stats: None,
         }
     }
@@ -507,6 +519,7 @@ mod tests {
             scrub_ip_addresses: false,
             replay_rage_click_issues: true,
             replay_hydration_error_issues: true,
+            scrub_replays: true,
         }
     }
 

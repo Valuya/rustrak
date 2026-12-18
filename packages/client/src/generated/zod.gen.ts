@@ -1656,6 +1656,7 @@ export const zProjectResponse = z.object({
     replay_rage_click_issues: z.boolean(),
     resolve_age: z.nullable(z.int()),
     scrub_ip_addresses: z.boolean(),
+    scrub_replays: z.boolean(),
     sentry_key: z.nullable(z.string()),
     slug: z.string(),
     stats: z.nullish(zProjectListStats),
@@ -3291,6 +3292,7 @@ export const zUpdateProject = z.object({
     replay_rage_click_issues: z.nullish(z.boolean()),
     resolve_age: z.nullish(z.int()),
     scrub_ip_addresses: z.nullish(z.boolean()),
+    scrub_replays: z.nullish(z.boolean()),
     slug: z.nullish(z.string())
 });
 
@@ -4368,6 +4370,7 @@ export const zProjectsListResponse = z.object({
         replay_rage_click_issues: z.boolean(),
         resolve_age: z.nullable(z.int()),
         scrub_ip_addresses: z.boolean(),
+        scrub_replays: z.boolean(),
         sentry_key: z.nullable(z.string()),
         slug: z.string(),
         stats: z.nullish(zProjectListStats),

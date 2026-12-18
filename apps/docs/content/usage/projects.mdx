@@ -55,6 +55,8 @@ By default each event keeps the IP address it was sent from, and the IP fields t
 
 To do this for every project at once, set [`RUSTRAK_SCRUB_IP_ADDRESSES`](/configuration/environment#privacy) on the server. A project then stores no address, whatever its own switch says.
 
+Session replay recordings are scrubbed of card numbers, keys, tokens and passwords as they are stored, which **Scrub session replays** in the same place turns off. See [What Rustrak scrubs](/usage/session-replay#what-rustrak-scrubs).
+
 ## Remove a project
 
 **Settings → General → Remove Project** deletes the project with all its issues and events. It cannot be undone.

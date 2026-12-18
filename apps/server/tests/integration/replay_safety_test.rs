@@ -45,6 +45,7 @@ async fn held(
                 event: Some(event.into()),
                 recording: recording.into(),
                 video: None,
+                scrub: None,
             },
             &arrived(Utc::now()),
             async |_| Ok(()),
@@ -217,6 +218,7 @@ async fn issues_that_could_not_be_queued_are_raised_by_the_retry() {
                 event: Some(event.into()),
                 recording: recording.into(),
                 video: None,
+                scrub: None,
             },
             &arrived(Utc::now()),
             async |events| {
