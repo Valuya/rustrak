@@ -381,6 +381,7 @@ async fn retention_deletes_replays_past_their_window() {
                 event: Some(event.into()),
                 recording: "{\"segment_id\":0}\n[]".into(),
                 video: None,
+                scrub: None,
             },
             &arrived(at),
             async |_| Ok(()),

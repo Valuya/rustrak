@@ -313,6 +313,7 @@ pub async fn process_envelope(
             event: event.first().cloned(),
             recording: recording.clone(),
             video: None,
+            scrub: None,
         })),
         ([], [], [video]) => Some(ReplaySegment::from_video(video)),
         _ => {
@@ -332,6 +333,12 @@ pub async fn process_envelope(
                 if scrub_ip {
                     segment.event = segment.event.map(super::scrub::replay_event);
                 }
+                // Relay's recording scrubber, with addresses among its rules
+                // only when the project stores none. It runs where the
+                // segment is read, off the async workers.
+                segment.scrub = project
+                    .scrub_replays
+                    .then_some(super::pii::Rules { ips: scrub_ip });
                 ReplayService::ingest(
                     pool,
                     &processors.replays,

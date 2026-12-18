@@ -1069,7 +1069,13 @@
       "description": "Les événements, transactions, logs, spans et métriques sont enregistrés sans l'adresse d'où ils viennent ni les champs d'adresse IP envoyés par le SDK. S'applique à ce qui arrive à partir de maintenant.",
       "enabled": "Les adresses IP ne sont plus enregistrées",
       "disabled": "Désactivé pour ce projet",
-      "saveFailed": "Impossible d'enregistrer le réglage de confidentialité"
+      "saveFailed": "Impossible d'enregistrer le réglage de confidentialité",
+      "replays": {
+        "label": "Nettoyer les replays de session",
+        "description": "Les enregistrements sont stockés avec les numéros de carte, clés privées, mots de passe dans les URL, jetons bearer, numéros de sécurité sociale et valeurs des champs nommés comme un secret remplacés par [Filtered], ainsi que les adresses IP si le réglage ci-dessus est activé. Il en va de même pour les URL visitées du replay. S'applique à ce qui arrive à partir de maintenant.",
+        "enabled": "Les replays de session sont nettoyés",
+        "disabled": "Les replays de session sont stockés tels qu'envoyés"
+      }
     }
   },
   "alerts": {

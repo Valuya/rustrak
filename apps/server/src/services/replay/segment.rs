@@ -1,6 +1,7 @@
 //! One segment as an envelope brings it, read the way Relay and Sentry's
 //! consumer read it.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::Read;
 use std::net::IpAddr;
@@ -14,6 +15,7 @@ use uuid::Uuid;
 use crate::digest::replay_issues;
 use crate::error::{AppError, AppResult};
 use crate::ingest::parser::strip_nul_escapes;
+use crate::ingest::pii::{self, Rules};
 use crate::models::trace_metric::{Arrival, ip_of};
 use crate::protocol::{clamp, clock_drift, extract_timestamp};
 
@@ -38,6 +40,9 @@ pub struct ReplaySegment {
     pub recording: Bytes,
     /// The MP4 of the screen, from a mobile SDK.
     pub video: Option<Bytes>,
+    /// How to scrub the recording and the URLs the replay lists, when the
+    /// project scrubs replays; `None` stores them as sent.
+    pub scrub: Option<Rules>,
 }
 
 impl ReplaySegment {
@@ -56,6 +61,7 @@ impl ReplaySegment {
             ),
             recording: take(b"replay_recording")?,
             video: Some(take(b"replay_video")?),
+            scrub: None,
         };
         if segment.video.as_ref().is_some_and(|video| video.is_empty()) {
             return Err(AppError::Validation("replay_video without a video".into()));
@@ -85,11 +91,14 @@ impl Segment {
     /// Reads a segment of the replay `id`. CPU work, up to a second for a
     /// large one. A malformed segment is a `Validation` error.
     pub fn read(id: Uuid, sent: ReplaySegment, arrival: &Arrival) -> AppResult<Self> {
-        let (number, rrweb) = recording_json(&sent.recording)?;
+        let (number, rrweb) = recording_json(&sent.recording, sent.scrub)?;
         let mut event = match sent.event {
             Some(event) => replay_event(&event)?,
             None => Value::Null,
         };
+        if let Some(rules) = sent.scrub {
+            scrub_urls(&mut event, rules);
+        }
         fill_address(&mut event, arrival.client_ip.as_deref().and_then(ip_of));
         let timestamp = extract_timestamp(&event, "timestamp");
         let received = arrival.received_at;
@@ -151,8 +160,9 @@ fn segment_number(value: &Value) -> Option<u16> {
 /// A `replay_recording` payload: the segment's number, from its header line,
 /// and its rrweb JSON, the body inflated when it is zlib (Relay: a body
 /// starting with `[` is plain JSON). One that is not a JSON array would break
-/// the player's reading of every other segment.
-fn recording_json(payload: &[u8]) -> AppResult<(u16, Vec<u8>)> {
+/// the player's reading of every other segment. With `scrub`, the JSON is
+/// scrubbed ([`super::scrub`]), which reads it whole and so checks it too.
+fn recording_json(payload: &[u8], scrub: Option<Rules>) -> AppResult<(u16, Vec<u8>)> {
     let invalid = |what: &str| AppError::Validation(format!("invalid replay_recording: {what}"));
     let newline = payload
         .iter()
@@ -178,8 +188,41 @@ fn recording_json(payload: &[u8]) -> AppResult<(u16, Vec<u8>)> {
     if json.len() as u64 > MAX_UNCOMPRESSED {
         return Err(invalid("too large"));
     }
-    serde_json::from_slice::<Vec<IgnoredAny>>(&json).map_err(|e| invalid(&e.to_string()))?;
+    let json = match scrub {
+        Some(rules) => super::scrub::recording(&json, rules)
+            .map_err(|e| invalid(&e.to_string()))?
+            .unwrap_or(json),
+        None => {
+            serde_json::from_slice::<Vec<IgnoredAny>>(&json)
+                .map_err(|e| invalid(&e.to_string()))?;
+            json
+        }
+    };
     Ok((number, json))
+}
+
+/// The URLs a `replay_event` lists, scrubbed as its recording is: they are
+/// shown and searched, and a password or a token in one would be too. Who
+/// the user is stays, as in Sentry.
+fn scrub_urls(event: &mut Value, rules: Rules) {
+    let Some(event) = event.as_object_mut() else {
+        return;
+    };
+    let mut urls = Vec::new();
+    for (key, value) in event.iter_mut() {
+        match (key.as_str(), value) {
+            ("urls", Value::Array(list)) => urls.extend(list.iter_mut()),
+            ("request", Value::Object(request)) => urls.extend(request.get_mut("url")),
+            _ => {}
+        }
+    }
+    for url in urls {
+        if let Some(text) = url.as_str()
+            && let Cow::Owned(scrubbed) = pii::scrub_text(text, rules)
+        {
+            *url = Value::String(scrubbed);
+        }
+    }
 }
 
 const AUTO: &str = "{{auto}}";

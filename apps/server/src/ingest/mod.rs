@@ -2,6 +2,7 @@ pub mod decompression;
 pub mod envelope;
 pub mod forward;
 pub mod parser;
+pub mod pii;
 pub mod pipeline;
 pub mod scrub;
 pub mod storage;
