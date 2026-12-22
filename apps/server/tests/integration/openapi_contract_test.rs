@@ -288,6 +288,7 @@ async fn seed(db: &TestDb) -> (Seed, String) {
             event: Some(event.into()),
             recording: recording.into(),
             video: None,
+            scrub: None,
         },
         &crate::integration::replay_ingest_test::arrived(now),
         async |_| Ok(()),

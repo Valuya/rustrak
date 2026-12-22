@@ -4,11 +4,13 @@
 //! (JSON) and a `replay_recording` (`{"segment_id":N}\n` then rrweb JSON,
 //! zlib-compressed or not), as Relay accepts them
 //! (relay-server/src/processing/replays). Each segment is read
-//! ([`segment`]), appended to its replay's file as its own zstd frame
-//! ([`store`]), and summed up in the row. A mobile SDK sends both in a
-//! `replay_video`, with a video of the screen.
+//! ([`segment`]), scrubbed when its project asks ([`scrub`]), appended to
+//! its replay's file as its own zstd frame ([`store`]), and summed up in
+//! the row. A mobile SDK sends both in a `replay_video`, with a video of the
+//! screen.
 
 mod filter;
+mod scrub;
 mod segment;
 mod store;
 

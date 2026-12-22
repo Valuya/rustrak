@@ -1069,7 +1069,13 @@
       "description": "事件、事务、日志、span 和指标在存储时不包含其来源地址，也不包含 SDK 发送的 IP 地址字段。仅适用于今后到达的数据。",
       "enabled": "已不再存储 IP 地址",
       "disabled": "已为此项目关闭",
-      "saveFailed": "无法保存隐私设置"
+      "saveFailed": "无法保存隐私设置",
+      "replays": {
+        "label": "清理会话回放",
+        "description": "录制内容在存储时会将银行卡号、私钥、URL 中的密码、Bearer 令牌、社会保障号以及名称像机密的字段的值替换为 [Filtered]；若上方设置已开启，IP 地址也会被替换。回放访问过的 URL 同样处理。仅对此后到达的数据生效。",
+        "enabled": "会话回放将被清理",
+        "disabled": "会话回放按原样存储"
+      }
     }
   },
   "alerts": {

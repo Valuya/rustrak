@@ -361,6 +361,7 @@ async fn a_segment_waits_while_others_are_in_memory() {
                     event: Some(event.into()),
                     recording: recording.into(),
                     video: None,
+                    scrub: None,
                 },
                 &super::replay_ingest_test::arrived(Utc::now()),
                 async |_| Ok(()),

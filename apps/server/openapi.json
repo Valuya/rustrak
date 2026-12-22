@@ -4762,7 +4762,8 @@
                           "forward_enabled",
                           "scrub_ip_addresses",
                           "replay_rage_click_issues",
-                          "replay_hydration_error_issues"
+                          "replay_hydration_error_issues",
+                          "scrub_replays"
                         ],
                         "properties": {
                           "created_at": {
@@ -4856,6 +4857,10 @@
                           "scrub_ip_addresses": {
                             "type": "boolean",
                             "description": "Whether the client's IP address is left out of what is stored."
+                          },
+                          "scrub_replays": {
+                            "type": "boolean",
+                            "description": "Whether session replay recordings are scrubbed as they are stored."
                           },
                           "sentry_key": {
                             "type": [
@@ -30156,7 +30161,8 @@
           "forward_enabled",
           "scrub_ip_addresses",
           "replay_rage_click_issues",
-          "replay_hydration_error_issues"
+          "replay_hydration_error_issues",
+          "scrub_replays"
         ],
         "properties": {
           "created_at": {
@@ -30250,6 +30256,10 @@
           "scrub_ip_addresses": {
             "type": "boolean",
             "description": "Whether the client's IP address is left out of what is stored."
+          },
+          "scrub_replays": {
+            "type": "boolean",
+            "description": "Whether session replay recordings are scrubbed as they are stored."
           },
           "sentry_key": {
             "type": [
@@ -34385,6 +34395,13 @@
               "null"
             ],
             "description": "Stops storing the client's IP address: the address an event came\nfrom and the IP fields of its payload (Sentry's \"Prevent Storing of\nIP Addresses\"). Applies to what arrives from then on."
+          },
+          "scrub_replays": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Scrubs session replay recordings as they are stored: card numbers,\nprivate keys, passwords in URLs, bearer tokens, social security\nnumbers, values under keys that name a secret, and IP addresses when\nthose are not stored either. On by default. Applies to what arrives\nfrom then on."
           },
           "slug": {
             "type": [
