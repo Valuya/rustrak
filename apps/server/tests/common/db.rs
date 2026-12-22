@@ -1,7 +1,7 @@
 //! Database test utilities
 //!
 //! Provides helpers for setting up test databases.
-//! - Postgres: uses testcontainers to spin up a real PostgreSQL container
+//! - Postgres: one long-lived container and one database, shared by every test
 //! - SQLite: uses an isolated file database cloned from a migrated template
 
 use rustrak::db::DbPool;
@@ -16,7 +16,7 @@ use tempfile::TempDir;
 
 #[cfg(feature = "postgres")]
 use testcontainers::{
-    ContainerAsync, GenericImage, ImageExt,
+    GenericImage, ImageExt, ReuseDirective,
     core::{IntoContainerPort, WaitFor},
     runners::AsyncRunner,
 };
@@ -26,47 +26,31 @@ pub struct TestDb {
     pub pool: DbPool,
 }
 
-/// One container per test binary, holding a migrated `template` database
-/// every test copies. A container per test cost seconds each and, hundreds at
-/// a time, Docker sometimes started one without publishing its port.
+/// The project's one local Postgres: a fixed name and port, so every test
+/// binary, worktree and local server (`.env.example`) reaches the same one.
 #[cfg(feature = "postgres")]
-struct PgServer {
-    /// `postgres://…@host:port`, without a database name.
-    base_url: String,
-    /// `CREATE DATABASE … TEMPLATE` refuses while another copy reads the
-    /// template, so the copies take turns.
-    copying: tokio::sync::Mutex<()>,
-}
+const PG_CONTAINER: &str = "rustrak-postgres";
+#[cfg(feature = "postgres")]
+const PG_PORT: u16 = 25632;
 
 #[cfg(feature = "postgres")]
 impl TestDb {
+    /// The shared database, migrated, holding whatever earlier and concurrent
+    /// tests put there: a test creates its own data and asserts only on that.
     pub async fn new() -> Self {
-        use sqlx::Connection;
-        use std::sync::atomic::{AtomicUsize, Ordering};
+        // Its tests count, reset and purge whole tables: they need a database
+        // each, which SQLite gives them.
+        assert_ne!(
+            env!("CARGO_CRATE_NAME"),
+            "integration_tests",
+            "the integration suite runs on SQLite; PostgreSQL has e2e_tests"
+        );
+        static URL: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::const_new();
 
-        static SERVER: tokio::sync::OnceCell<PgServer> = tokio::sync::OnceCell::const_new();
-        static NEXT: AtomicUsize = AtomicUsize::new(0);
-
-        let server = SERVER.get_or_init(start_pg_server).await;
-        let name = format!("test_{}", NEXT.fetch_add(1, Ordering::Relaxed));
-
-        {
-            let _turn = server.copying.lock().await;
-            let mut admin = sqlx::PgConnection::connect(&format!("{}/postgres", server.base_url))
-                .await
-                .expect("Failed to connect to the test server");
-            sqlx::query(sqlx::AssertSqlSafe(format!(
-                "CREATE DATABASE {name} TEMPLATE template"
-            )))
-            .execute(&mut admin)
-            .await
-            .expect("Failed to copy the template database");
-            admin.close().await.ok();
-        }
-
+        let url = URL.get_or_init(start_pg_server).await;
         let pool = sqlx::postgres::PgPoolOptions::new()
             .max_connections(5)
-            .connect(&format!("{}/{name}", server.base_url))
+            .connect(url)
             .await
             .expect("Failed to connect to test database");
 
@@ -74,74 +58,66 @@ impl TestDb {
     }
 }
 
+/// Starts the container, or reuses it, and migrates its database. It outlives
+/// the test binary; `docker rm -fv rustrak-postgres` starts over.
 #[cfg(feature = "postgres")]
-static PG_CONTAINER_ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-
-#[cfg(feature = "postgres")]
-extern "C" fn remove_pg_container() {
-    if let Some(id) = PG_CONTAINER_ID.get() {
-        let _ = std::process::Command::new("docker")
-            .args(["rm", "--force", "--volumes", id])
-            .output();
-    }
-}
-
-#[cfg(feature = "postgres")]
-async fn start_pg_server() -> PgServer {
+async fn start_pg_server() -> String {
     use sqlx::Connection;
 
-    const READY: &str = "database system is ready to accept connections";
-    let container: ContainerAsync<GenericImage> = GenericImage::new("postgres", "19-alpine")
-        .with_exposed_port(5432.tcp())
-        .with_wait_for(WaitFor::message_on_stderr(READY))
-        .with_wait_for(WaitFor::message_on_stdout(READY))
-        .with_env_var("POSTGRES_PASSWORD", "postgres")
-        .with_cmd(["-c", "fsync=off", "-c", "max_connections=1000"])
-        .start()
-        .await
-        .expect("Failed to start PostgreSQL container");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
+    // Two binaries can both find no container: the one that loses the name
+    // retries and reuses the winner's.
+    let container = loop {
+        let started = GenericImage::new("postgres", "19-alpine")
+            .with_wait_for(WaitFor::Nothing)
+            .with_mapped_port(PG_PORT, 5432.tcp())
+            .with_env_var("POSTGRES_USER", "rustrak")
+            .with_env_var("POSTGRES_PASSWORD", "rustrak")
+            .with_cmd(["-c", "synchronous_commit=off", "-c", "max_connections=1000"])
+            .with_container_name(PG_CONTAINER)
+            .with_reuse(ReuseDirective::Always)
+            .start()
+            .await;
+        match started {
+            Ok(container) => break container,
+            Err(e) if std::time::Instant::now() > deadline => {
+                panic!("Failed to start PostgreSQL container: {e}")
+            }
+            Err(_) => tokio::time::sleep(std::time::Duration::from_millis(500)).await,
+        }
+    };
     let host = container.get_host().await.expect("Failed to get host");
-    let port = container
-        .get_host_port_ipv4(5432)
+    let url = format!("postgres://rustrak:rustrak@{host}:{PG_PORT}/rustrak");
+
+    // A container that just started takes a moment to accept connections.
+    let mut connection = loop {
+        match sqlx::PgConnection::connect(&url).await {
+            Ok(connection) => break connection,
+            Err(e) if std::time::Instant::now() > deadline => {
+                panic!("Failed to connect to the test database: {e}")
+            }
+            Err(_) => tokio::time::sleep(std::time::Duration::from_millis(200)).await,
+        }
+    };
+    // Concurrent binaries migrate in turn. Polled, not waited for: sqlx's own
+    // blocking lock deadlocks with a migration that builds an index concurrently.
+    // Closing the connection releases it.
+    while !sqlx::query_scalar::<_, bool>("SELECT pg_try_advisory_lock(25632)")
+        .fetch_one(&mut connection)
         .await
-        .expect("Failed to get port");
-    // Shared by every test of this binary, so it is never dropped; it is
-    // removed when the binary exits (no testcontainers reaper runs here).
-    if std::env::var("TESTCONTAINERS_COMMAND").as_deref() != Ok("keep") {
-        let _ = PG_CONTAINER_ID.set(container.id().to_string());
-        // SAFETY: registers a plain `extern "C"` function with no arguments.
-        unsafe { libc::atexit(remove_pg_container) };
+        .expect("Failed to take the migration lock")
+    {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     }
-    std::mem::forget(container);
-
-    let base_url = format!("postgres://postgres:postgres@{host}:{port}");
-
-    let mut admin = sqlx::PgConnection::connect(&format!("{base_url}/postgres"))
-        .await
-        .expect("Failed to connect to the test server");
-    sqlx::query("CREATE DATABASE template")
-        .execute(&mut admin)
-        .await
-        .expect("Failed to create the template database");
-    admin.close().await.ok();
-
-    let mut template = sqlx::PgConnection::connect(&format!("{base_url}/template"))
-        .await
-        .expect("Failed to connect to the template database");
-    sqlx::query("CREATE EXTENSION IF NOT EXISTS pgcrypto")
-        .execute(&mut template)
-        .await
-        .expect("Failed to enable pgcrypto extension");
+    // Another branch may have added migrations this one does not have.
     sqlx::migrate!("./migrations/postgres")
-        .run(&mut template)
+        .set_ignore_missing(true)
+        .run(&mut connection)
         .await
         .expect("Failed to run migrations");
-    template.close().await.ok();
+    connection.close().await.ok();
 
-    PgServer {
-        base_url,
-        copying: tokio::sync::Mutex::new(()),
-    }
+    url
 }
 
 // ── SQLite ────────────────────────────────────────────────────────────────────

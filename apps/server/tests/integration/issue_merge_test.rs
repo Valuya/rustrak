@@ -8,8 +8,8 @@ use chrono::{DateTime, Duration, Utc};
 use rustrak::config::RateLimitConfig;
 use rustrak::db::DbPool;
 use rustrak::ingest::EventMetadata;
-use rustrak::models::{CreateAuthToken, CreateProject, Project};
-use rustrak::services::{AuthTokenService, EventService, IssueService, ProjectService};
+use rustrak::models::{CreateAuthToken, Project};
+use rustrak::services::{AuthTokenService, EventService, IssueService};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -69,16 +69,7 @@ pub(crate) async fn ingest(
 }
 
 pub(crate) async fn create_project(pool: &DbPool, name: &str) -> Project {
-    ProjectService::create(
-        pool,
-        CreateProject {
-            name: name.to_string(),
-            slug: None,
-            platform: None,
-        },
-    )
-    .await
-    .unwrap()
+    crate::common::create_test_project(pool, name).await
 }
 
 pub(crate) async fn create_token(pool: &DbPool) -> String {

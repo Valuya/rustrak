@@ -23,12 +23,6 @@ fn create_test_config(ingest_dir: &str) -> Config {
     crate::common::config_with_ingest_dir(std::path::Path::new(ingest_dir))
 }
 
-/// Finds an available port for the test server
-fn get_available_port() -> u16 {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("Failed to bind to port");
-    listener.local_addr().unwrap().port()
-}
-
 /// Helper struct to manage test server lifecycle
 struct TestServer {
     port: u16,
@@ -38,26 +32,48 @@ struct TestServer {
 }
 
 impl TestServer {
+    /// Runs on a thread and, on Postgres, a pool of its own: dropping an SDK
+    /// guard blocks the test's thread until its requests are answered. A digest
+    /// living there would keep its lock on the `installation` row meanwhile,
+    /// and every test sharing the database would wait for it.
     async fn new(db: &TestDb) -> Self {
-        let port = get_available_port();
+        let listener = TcpListener::bind("127.0.0.1:0").expect("Failed to bind to port");
+        let port = listener.local_addr().unwrap().port();
         let ingest_dir = TempDir::new().expect("Failed to create temp dir");
         let config = create_test_config(ingest_dir.path().to_str().unwrap());
         let shutdown = Arc::new(Notify::new());
 
         let pool = db.pool.clone();
-        let state = crate::common::state(&pool, config).await;
+        let server_pool = pool.clone();
         let shutdown_clone = shutdown.clone();
 
-        tokio::spawn(async move {
-            let server = HttpServer::new(move || rustrak::app::app(&state))
-                .bind(("127.0.0.1", port))
-                .expect("Failed to bind server")
-                .run();
+        std::thread::spawn(move || {
+            actix_web::rt::System::new().block_on(async move {
+                #[cfg(feature = "postgres")]
+                let server_pool = server_pool
+                    .options()
+                    .clone()
+                    .connect_lazy_with(server_pool.connect_options().as_ref().clone());
+                let state = crate::common::state(&server_pool, config).await;
+                let server = HttpServer::new(move || rustrak::app::app(&state))
+                    // The SDK sends an event once: on a busy machine, the default 5 s
+                    // limits on an idle connection and on a request head lose some.
+                    .keep_alive(Duration::from_secs(60))
+                    .client_request_timeout(Duration::ZERO)
+                    .workers(1)
+                    .listen(listener)
+                    .expect("Failed to start server")
+                    .run();
 
-            tokio::select! {
-                _ = server => {}
-                _ = shutdown_clone.notified() => {}
-            }
+                tokio::select! {
+                    _ = server => {}
+                    _ = shutdown_clone.notified() => {}
+                }
+                // The workers outlive this thread and keep the pool: without this,
+                // a digest stopped midway leaves its transaction and locks open.
+                #[cfg(feature = "postgres")]
+                server_pool.close().await;
+            });
         });
 
         crate::common::eventually(|| async {
@@ -97,6 +113,13 @@ impl TestServer {
 
     fn shutdown(&self) {
         self.shutdown.notify_one();
+    }
+}
+
+/// A test that panics, or never calls `shutdown`, stops its server too.
+impl Drop for TestServer {
+    fn drop(&mut self) {
+        self.shutdown();
     }
 }
 

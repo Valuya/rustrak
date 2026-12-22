@@ -239,10 +239,12 @@ async fn sentry_endpoint_unmerges_by_hash() {
         2
     );
     let moved: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM groupings WHERE grouping_key_hash = $1 AND issue_id <> $2",
+        "SELECT COUNT(*) FROM groupings \
+         WHERE project_id = $3 AND grouping_key_hash = $1 AND issue_id <> $2",
     )
     .bind(&range_hash)
     .bind(kept)
+    .bind(project.id)
     .fetch_one(&db.pool)
     .await
     .unwrap();

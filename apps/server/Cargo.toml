@@ -206,8 +206,8 @@ rstest = "0.29.1"
 # Database testing with real PostgreSQL containers
 # Plain GenericImage, no testcontainers-modules: the modules crate lags behind
 # testcontainers releases and held it back a version.
-testcontainers = "0.29.2"
-# atexit: the one Postgres container a test binary shares is removed when it exits.
+testcontainers = { version = "0.29.2", features = ["reusable-containers"] }
+# Signal and errno constants the tests assert on.
 libc = "0.2.192"
 
 # Sentry SDK for E2E tests

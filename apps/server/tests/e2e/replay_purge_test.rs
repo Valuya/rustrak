@@ -25,21 +25,29 @@ async fn a_purge_spares_a_replay_a_segment_is_bringing_up_to_date() {
     .await
     .unwrap();
     let mut segment = db.pool.begin().await.unwrap();
-    sqlx::query("UPDATE replays SET last_segment_at = $1")
+    let segment_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *segment)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE replays SET last_segment_at = $1 WHERE project_id = $2")
         .bind(now)
+        .bind(project_id)
         .execute(&mut *segment)
         .await
         .unwrap();
 
     let purge = tokio::spawn({
         let pool = db.pool.clone();
-        async move { StorageService::execute_cleanup(&pool, 30, None, CleanupFilter::all()).await }
+        async move {
+            StorageService::execute_cleanup(&pool, 30, Some(project_id), CleanupFilter::all()).await
+        }
     });
     crate::common::eventually(|| async {
         let waiting: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
-             AND wait_event_type = 'Lock' AND query LIKE 'DELETE FROM replays%')",
+            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))
+             AND query LIKE 'DELETE FROM replays%')",
         )
+        .bind(segment_pid)
         .fetch_one(&db.pool)
         .await
         .unwrap();
@@ -49,7 +57,8 @@ async fn a_purge_spares_a_replay_a_segment_is_bringing_up_to_date() {
     segment.commit().await.unwrap();
     purge.await.unwrap().unwrap();
 
-    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM replays")
+    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM replays WHERE project_id = $1")
+        .bind(project_id)
         .fetch_one(&db.pool)
         .await
         .unwrap();

@@ -56,7 +56,7 @@ Before you begin, ensure you have the following installed:
 5. **Or run it against PostgreSQL**
 
    ```bash
-   docker compose -f docker-compose.dev.yml up -d postgres
+   pnpm --filter @rustrak/server run test:postgres:e2e  # once: starts the shared rustrak-postgres
    ```
 
    Switch `DATABASE_URL` in `apps/server/.env` to the PostgreSQL line the file
