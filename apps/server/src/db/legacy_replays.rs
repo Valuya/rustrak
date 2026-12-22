@@ -31,10 +31,17 @@ const OUR_VERSIONS: [i64; 4] = [
 /// transaction: it all happens or none of it does.
 #[cfg(feature = "postgres")]
 pub async fn reconcile(pool: &DbPool) -> Result<(), sqlx::Error> {
+    // On its own: Postgres resolves every table a query names before it runs
+    // any of it, so a guard in the same query fails on an empty database.
+    let migrated: bool = sqlx::query_scalar("SELECT to_regclass('_sqlx_migrations') IS NOT NULL")
+        .fetch_one(pool)
+        .await?;
+    if !migrated {
+        return Ok(());
+    }
     let ours: bool = sqlx::query_scalar(
-        "SELECT to_regclass('_sqlx_migrations') IS NOT NULL AND EXISTS ( \
-           SELECT 1 FROM _sqlx_migrations \
-           WHERE version = 20261228000000 AND description = 'replays')",
+        "SELECT EXISTS (SELECT 1 FROM _sqlx_migrations \
+         WHERE version = 20261228000000 AND description = 'replays')",
     )
     .fetch_one(pool)
     .await?;
