@@ -1,3 +1,7 @@
+-- Valuya fork: was 20261231000000 until upstream v0.40.2 gave that version
+-- to its own uptime migration. Same SQL, which can run again on a database
+-- that applied it (it drops the constraint before adding it).
+--
 -- Migration: Google Chat provider type
 --
 -- Adds `google_chat`: alerts posted to a Google Chat space through its

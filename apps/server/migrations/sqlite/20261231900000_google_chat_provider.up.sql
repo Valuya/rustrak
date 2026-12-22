@@ -1,3 +1,7 @@
+-- Valuya fork: was 20261231000000 until upstream v0.40.2 gave that version
+-- to its own uptime migration. Same SQL, which can run again on a database
+-- that applied it (it rebuilds the table, as it did the first time).
+--
 -- SQLite migration: Google Chat provider type
 --
 -- Equivalent of the Postgres migration. SQLite cannot alter a CHECK

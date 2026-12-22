@@ -90,10 +90,20 @@ async fn serve(
         log::error!("Database pool error: {}", e);
         std::io::Error::other(e.to_string())
     })?;
+    // Valuya fork: our replay migrations' versions are upstream's now.
+    db::legacy_replays::reconcile(&db_pool).await.map_err(|e| {
+        log::error!("Moving the fork's replays aside failed: {e}");
+        std::io::Error::other(e.to_string())
+    })?;
     db::run_migrations(&db_pool).await.map_err(|e| {
         log::error!("Migration error: {}", e);
         std::io::Error::other(e.to_string())
     })?;
+    db::legacy_replays::import(
+        &db_pool,
+        &rustrak::services::replay::ReplayStore::new(&config.replay_storage_path),
+    )
+    .await;
 
     // A SQLite file from before incremental mode never shrinks; say so once.
     // On Postgres compacting is a tool on offer, not a state to warn about.
