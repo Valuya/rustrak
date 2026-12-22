@@ -275,6 +275,13 @@
       "project_id"
     ]
   },
+  "get_replay": {
+    "description": "Get one session replay of a Rustrak project: when it started and finished, its duration and segment count, its error, dead click and rage click counts, the first URL it recorded, its user, browser, OS, release and environment. The recording itself (rrweb events) is played back in the dashboard.",
+    "required": [
+      "project_id",
+      "replay_id"
+    ]
+  },
   "get_retention": {
     "description": "Get the storage retention (needs storage:read): how many days each kind of data (error events, transactions with their spans, logs, metrics, uptime checks, cron check-ins, session replays) is kept by default and per project (null keeps it forever), when the cleanup that enforces it runs (daily or weekly at an hour, UTC), when it runs next and how its last run went.",
     "required": []
@@ -422,6 +429,19 @@
   "list_projects": {
     "description": "List all Rustrak projects you have access to.",
     "required": []
+  },
+  "list_replay_errors": {
+    "description": "List the errors sent while a session replay was recording, oldest first, each with its issue id, type, value and time: to see what the user was doing when an error happened, then open the issue. Needs issues:read on the project too.",
+    "required": [
+      "project_id",
+      "replay_id"
+    ]
+  },
+  "list_replays": {
+    "description": "List the session replays of a Rustrak project, the latest started first unless sorted (by duration, browser, OS, dead clicks, rage clicks or errors), with offset pagination. Each replay has its start and end, duration, segment count, error, dead click and rage click counts, the first URL it recorded, its user, browser, OS, release and environment. Filter by text in a URL it went through, its user or its tags (or its id), by an issue whose errors it recorded, by an element with a dead click, by what it had (errors, dead_clicks, rage_clicks), by browser, OS, environment or release, and by ranges of duration, errors, dead clicks and rage clicks.",
+    "required": [
+      "project_id"
+    ]
   },
   "list_spans": {
     "description": "List spans for a Rustrak project (newest first), with offset pagination and optional filters. Covers spans regardless of origin — standalone \"span\" envelope items and spans extracted from transactions both share this table. Filter by operation_type (agent/tool/handoff/ai_client) to find AI Agent Monitoring spans specifically. Reads the last 90 days unless a shorter period is given; with a trace_id and no period, every span of that trace. total_count stops at 1000: when total_capped is true there are more, so ask for the next pages until one comes back short.",
