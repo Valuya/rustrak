@@ -2047,7 +2047,7 @@ async fn test_google_chat_sqlite_migration_preserves_child_references() {
     .expect("prior-state schema");
 
     sqlx::raw_sql(include_str!(
-        "../../migrations/sqlite/20261231000000_google_chat_provider.up.sql"
+        "../../migrations/sqlite/20261231900000_google_chat_provider.up.sql"
     ))
     .execute(&pool)
     .await
@@ -2101,7 +2101,7 @@ async fn test_google_chat_sqlite_migration_preserves_child_references() {
         .unwrap();
 
     sqlx::raw_sql(include_str!(
-        "../../migrations/sqlite/20261231000000_google_chat_provider.down.sql"
+        "../../migrations/sqlite/20261231900000_google_chat_provider.down.sql"
     ))
     .execute(&pool)
     .await
