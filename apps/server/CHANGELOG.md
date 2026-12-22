@@ -1,5 +1,17 @@
 # @rustrak/server
 
+## 0.40.2
+
+### Patch Changes
+
+- [`eabfe2f`](https://github.com/rustrak/rustrak/commit/eabfe2fbd95dde19668a444c288aa8658a484ae7) Thanks [@AbianS](https://github.com/AbianS)! - Two security fixes. The HTTP cron check-in endpoint refuses a body past 100 KiB once decoded, so a small compressed request can no longer exhaust the server's memory (GHSA-q943-xpvh-m49v, reported by @boy00720). An account created by accepting an invitation is never linked to an SSO identity on the provider's word: SSO asks for its password first, whatever `OIDC_LINK_EXISTING_ACCOUNTS` says, and a migration applies the same to accounts already created from an invitation (GHSA-mww7-2jq3-3v5p, reported by Adam Palmer of CWA Security, @adam-palmer1).
+
+## 0.40.1
+
+### Patch Changes
+
+- [`f6932c1`](https://github.com/rustrak/rustrak/commit/f6932c11f3be51e4368401ad4989ef2b645268c0) Thanks [@AbianS](https://github.com/AbianS)! - Security fix for uptime monitoring (GHSA-9447-8gg6-5rhc, reported by Qedix, @qedix): checks and alert deliveries never reach link-local or cloud metadata addresses, a check's reason no longer quotes the response, and a request the server makes for a user never gets the trust of `RUSTRAK_AUTH_TRUSTED_NETWORKS`. `RUSTRAK_UPTIME_ALLOW_PRIVATE_NETWORKS=off` closes private networks to checks. Plugins can offer permission-protected routes as MCP tools (@HassanHeydariNasab), and queries from v2 spans are read from `db.query.text` (@simpros).
+
 ## 0.40.0
 
 ### Minor Changes
