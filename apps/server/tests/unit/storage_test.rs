@@ -508,8 +508,8 @@ async fn test_retention_purges_standalone_spans_past_the_transactions_window() {
             metrics_days: None,
             uptime_days: None,
             crons_days: None,
-            debug_files_days: None,
             replays_days: None,
+            debug_files_days: None,
         }],
         ..Default::default()
     };
@@ -1536,9 +1536,9 @@ async fn test_execute_cleanup_in_small_batches_removes_everything_and_keeps_coun
             plugin_rows: 0,
             uptime_checks: 0,
             cron_checkins: 0,
+            replays: 0,
             debug_files: 0,
             debug_files_bytes: 0,
-            replays: 0,
         }
     );
     assert!(progress.len() > 3, "progress is reported batch by batch");
@@ -1902,12 +1902,7 @@ async fn test_storage_summary_by_project_and_age_include_uptime_checks() {
     assert!(p.uptime_bytes > 0);
     assert_eq!(
         p.estimated_bytes,
-        p.events_bytes
-            + p.transactions_bytes
-            + p.logs_bytes
-            + p.uptime_bytes
-            + p.crons_bytes
-            + p.replays_bytes
+        p.events_bytes + p.transactions_bytes + p.logs_bytes + p.uptime_bytes + p.crons_bytes
     );
     let age = snapshot
         .age
@@ -2174,23 +2169,30 @@ fn test_an_omitted_new_flag_follows_the_selection() {
             .filter()
     };
     let all = filter(serde_json::json!({"older_than_days": 30}));
-    assert!(all.include_metrics && all.include_uptime && all.include_crons && all.include_replays);
+    assert!(all.include_metrics && all.include_uptime && all.include_crons);
 
     let events_only = filter(serde_json::json!({
         "older_than_days": 30, "include_events": true,
         "include_transactions": false, "include_logs": false
     }));
     assert!(
-        !events_only.include_metrics
-            && !events_only.include_uptime
-            && !events_only.include_crons
-            && !events_only.include_replays
+        !events_only.include_metrics && !events_only.include_uptime && !events_only.include_crons
     );
 
     let explicit = filter(serde_json::json!({
         "older_than_days": 30, "include_events": false, "include_uptime": true
     }));
     assert!(explicit.include_uptime && !explicit.include_crons);
+
+    // Any kind left out is a choice, a newer one too.
+    for left_out in ["include_metrics", "include_uptime", "include_crons"] {
+        let without = filter(serde_json::json!({"older_than_days": 30, left_out: false}));
+        assert!(!without.include_replays, "{left_out}");
+    }
+    let without_replays = filter(serde_json::json!({
+        "older_than_days": 30, "include_replays": false
+    }));
+    assert!(without_replays.include_events && !without_replays.include_crons);
 }
 
 /// A cleanup saved before metrics existed still reads: its counts are not
@@ -2208,171 +2210,4 @@ fn test_store() -> std::sync::Arc<dyn SourceMapStore> {
     std::sync::Arc::new(LocalSourceMapStore::new(
         std::env::temp_dir().join("rustrak-storage-unit-test"),
     ))
-}
-
-/// A replay that ended at `finished_at`, holding `size` stored bytes.
-async fn seed_replay_at(
-    pool: &rustrak::db::DbPool,
-    project_id: i32,
-    finished_at: chrono::DateTime<Utc>,
-    size: i64,
-) {
-    sqlx::query(
-        "INSERT INTO replays (id, project_id, replay_type, started_at, finished_at, size, \
-         created_at, updated_at) VALUES ($1, $2, 'session', $3, $3, $4, $3, $3)",
-    )
-    .bind(Uuid::new_v4())
-    .bind(project_id)
-    .bind(finished_at)
-    .bind(size)
-    .execute(pool)
-    .await
-    .unwrap();
-}
-
-async fn replay_count(pool: &rustrak::db::DbPool, project_id: i32) -> i64 {
-    sqlx::query_scalar("SELECT COUNT(*) FROM replays WHERE project_id = $1")
-        .bind(project_id)
-        .fetch_one(pool)
-        .await
-        .unwrap()
-}
-
-#[tokio::test]
-async fn test_cleanup_counts_and_deletes_old_replays() {
-    let db = TestDb::new().await;
-    let project = uptime_project(&db, "replays-cleanup").await;
-    seed_replay_at(
-        &db.pool,
-        project,
-        Utc::now() - chrono::Duration::days(60),
-        10,
-    )
-    .await;
-    seed_replay_at(&db.pool, project, Utc::now(), 10).await;
-
-    // Left out of the cleanup: kept, even with the errors going.
-    let without = CleanupFilter {
-        include_replays: false,
-        ..CleanupFilter::all()
-    };
-    let preview = StorageService::preview_cleanup(&db.pool, 30, None, without)
-        .await
-        .unwrap();
-    assert_eq!(preview.replays, 0);
-    StorageService::execute_cleanup(&db.pool, 30, None, without)
-        .await
-        .unwrap();
-    assert_eq!(replay_count(&db.pool, project).await, 2);
-
-    let preview = StorageService::preview_cleanup(&db.pool, 30, None, CleanupFilter::all())
-        .await
-        .unwrap();
-    assert_eq!(preview.replays, 1, "one replay ended over 30d ago");
-    let removed = StorageService::execute_cleanup(&db.pool, 30, None, CleanupFilter::all())
-        .await
-        .unwrap();
-    assert_eq!(removed.replays, 1);
-    assert_eq!(replay_count(&db.pool, project).await, 1);
-}
-
-#[tokio::test]
-async fn test_storage_summary_by_project_and_age_include_replays() {
-    let db = TestDb::new().await;
-    let project = uptime_project(&db, "replays-storage-count").await;
-    seed_replay_at(&db.pool, project, Utc::now(), 1_000).await;
-    seed_replay_at(
-        &db.pool,
-        project,
-        Utc::now() - chrono::Duration::days(10),
-        500,
-    )
-    .await;
-
-    let snapshot = StorageService::snapshot(&db.pool).await.unwrap();
-    assert_eq!(snapshot.summary.replays_count, 2);
-    let p = snapshot
-        .projects
-        .iter()
-        .find(|r| r.project_id == project)
-        .unwrap();
-    assert_eq!(p.replays_count, 2);
-    assert_eq!(p.replays_bytes, 1_500, "exact: each replay holds its size");
-    assert_eq!(p.estimated_bytes, 1_500);
-    let age = snapshot
-        .age
-        .projects
-        .iter()
-        .find(|a| a.project_id == project)
-        .unwrap();
-    // Under 7 days, and 7 to 14.
-    assert_eq!(age.replays.counts[..2], [1, 1]);
-}
-
-/// Replays keep their own window: the errors' window no longer takes them.
-#[tokio::test]
-async fn test_retention_deletes_replays_past_their_own_window() {
-    let db = TestDb::new().await;
-    let project = uptime_project(&db, "replays-retention").await;
-    seed_replay_at(
-        &db.pool,
-        project,
-        Utc::now() - chrono::Duration::days(60),
-        10,
-    )
-    .await;
-    seed_replay_at(
-        &db.pool,
-        project,
-        Utc::now() - chrono::Duration::days(20),
-        10,
-    )
-    .await;
-    seed_replay_at(&db.pool, project, Utc::now(), 10).await;
-
-    let errors_only = RetentionSettings {
-        defaults: RetentionWindows {
-            events_days: Some(7),
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    StorageService::apply_retention_in_batches(&db.pool, &errors_only, 100, |_| {})
-        .await
-        .unwrap();
-    assert_eq!(replay_count(&db.pool, project).await, 3);
-
-    let settings = RetentionSettings {
-        defaults: RetentionWindows {
-            replays_days: Some(30),
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    assert!(settings.deletes_anything());
-    assert_eq!(
-        StorageService::preview_retention(&db.pool, &settings)
-            .await
-            .unwrap()
-            .replays,
-        1
-    );
-    let removed = StorageService::apply_retention_in_batches(&db.pool, &settings, 100, |_| {})
-        .await
-        .unwrap();
-    assert_eq!(removed.replays, 1);
-    assert_eq!(replay_count(&db.pool, project).await, 2);
-}
-
-/// A replay window is validated like the others.
-#[test]
-fn test_a_replay_window_is_validated() {
-    let settings = RetentionSettings {
-        defaults: RetentionWindows {
-            replays_days: Some(0),
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    assert!(settings.validate().is_err());
 }

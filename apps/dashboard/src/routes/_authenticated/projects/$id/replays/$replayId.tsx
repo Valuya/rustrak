@@ -1,225 +1,178 @@
-import type { ReplayDetail } from '@rustrak/client';
-import { Button, Page, PageHeader, Skeleton } from '@rustrak/ui';
-import {
-  noop,
-  useMutation,
-  useQuery,
-  useSuspenseQuery,
-} from '@tanstack/react-query';
+import type { ProjectResponse, Replay, ReplayError } from '@rustrak/client';
+import { formatClock, Page, PageHeader, Skeleton } from '@rustrak/ui';
+import { noop, useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
+import { useMemo } from 'react';
 import { projectQueries } from '@/features/project/api/queries';
-import { replayMutations } from '@/features/replay/api/mutations';
 import { replayQueries } from '@/features/replay/api/queries';
-import {
-  canReplay,
-  formatReplayDuration,
-  replayUserLabel,
-  videoSegments,
-} from '@/features/replay/model/replay';
-import { ReplayPlayer } from '@/features/replay/ui/components/replay-player';
-import { VideoPlayer } from '@/features/replay/ui/components/video-player';
+import { replayEvents } from '@/features/replay/lib/recording';
+import { ReplayActions } from '@/features/replay/ui/components/replay-actions';
+import { ReplayView } from '@/features/replay/ui/components/replay-view';
+import { startIfAllowed } from '@/shared/api/permissions';
 import { useTranslations } from '@/shared/i18n/use-translations';
-import { formatBytes } from '@/shared/lib/utils';
-import { Link } from '@/shared/ui/components/link';
+import { searchPage } from '@/shared/lib/search-params';
 import { PageLoading } from '@/shared/ui/components/page-loading';
 import { RelativeTime } from '@/shared/ui/components/relative-time';
 import { usePermissions } from '@/shared/ui/hooks/use-permissions';
 
-/** One replay: the player, who and where, and the errors it holds. */
+/** One replay, played back. */
 export const Route = createFileRoute(
   '/_authenticated/projects/$id/replays/$replayId',
 )({
+  // `?t=` opens on that second, as a shared link to a moment does.
+  validateSearch: (search: Record<string, unknown>) => ({
+    t: searchPage(search.t),
+  }),
   loader: ({ context: { queryClient }, params }) => {
     void queryClient
       .query(replayQueries.detail(params.id, params.replayId))
       .catch(noop);
+    void queryClient
+      .query(replayQueries.recording(params.id, params.replayId))
+      .catch(noop);
+    startIfAllowed(
+      queryClient,
+      (p) => p.can('issues', 'read', params.id),
+      () =>
+        void queryClient
+          .query(replayQueries.errors(params.id, params.replayId))
+          .catch(noop),
+    );
   },
   pendingComponent: ReplayLoading,
   component: ReplayPage,
 });
 
 function ReplayPage() {
-  const t = useTranslations('replays');
+  const projectId = Route.useParams().id;
+  return usePermissions().can('issues', 'read', projectId) ? (
+    <ReplayWithErrors />
+  ) : (
+    <PlayedReplay errors={NO_ERRORS} />
+  );
+}
+
+const NO_ERRORS: ReplayError[] = [];
+
+/** Separate so its read is only made by who may see issues. */
+function ReplayWithErrors() {
+  const { id: projectId, replayId } = Route.useParams();
+  const { data: errors } = useSuspenseQuery(
+    replayQueries.errors(projectId, replayId),
+  );
+  return <PlayedReplay errors={errors} />;
+}
+
+function PlayedReplay({ errors }: { errors: ReplayError[] }) {
   const { id: projectId, replayId } = Route.useParams();
   const { data: project } = useSuspenseQuery(projectQueries.detail(projectId));
   const { data: replay } = useSuspenseQuery(
     replayQueries.detail(projectId, replayId),
   );
-  const navigate = Route.useNavigate();
-  const remove = useMutation(replayMutations.delete(projectId));
-  const canDelete = usePermissions().can('replays', 'delete', projectId);
-  const who = replayUserLabel(replay.user) ?? t('anonymous');
+  const { data: segments } = useSuspenseQuery(
+    replayQueries.recording(projectId, replayId),
+  );
+  const { t } = Route.useSearch();
+  const events = useMemo(
+    () => replayEvents(segments, replay),
+    [segments, replay],
+  );
+
   return (
-    <div className="flex h-full flex-col overflow-y-auto">
-      <title>{t('detailTitle', { user: who, project: project.name })}</title>
-      <PageHeader
-        title={who}
-        summary={[
-          <RelativeTime key="at" at={replay.started_at} />,
-          formatReplayDuration(replay.duration_seconds),
-          t('segments', { count: replay.segment_count }),
-          formatBytes(replay.size),
-        ]}
-        actions={
-          canDelete ? (
-            <Button
-              variant="secondary"
-              disabled={remove.isPending}
-              onClick={() => {
-                if (!window.confirm(t('deleteConfirm'))) return;
-                remove.mutate(replayId, {
-                  onSuccess: () =>
-                    navigate({
-                      to: '/projects/$id/replays',
-                      params: { id: projectId },
-                      search: { page: undefined, errors: undefined },
-                    }),
-                });
-              }}
-            >
-              {t('delete')}
-            </Button>
-          ) : null
-        }
+    <ReplayScreen project={project} replay={replay}>
+      <ReplayView
+        key={replay.id}
+        projectId={projectId}
+        replay={replay}
+        events={events}
+        errors={errors}
+        startAt={t}
       />
-      <Page>
-        <div className="flex flex-col gap-6 lg:flex-row">
-          <div className="min-w-0 flex-1">
-            <Screen projectId={projectId} replay={replay} />
-          </div>
-          <ReplayFacts projectId={projectId} replay={replay} />
-        </div>
-      </Page>
-    </div>
-  );
-}
-
-/** A mobile replay's videos, or a web replay rebuilt from its recording. */
-function Screen({
-  projectId,
-  replay,
-}: {
-  projectId: number;
-  replay: ReplayDetail;
-}) {
-  const videos = videoSegments(projectId, replay);
-  if (videos.length > 0) return <VideoPlayer videos={videos} />;
-  return <Recording projectId={projectId} replay={replay} />;
-}
-
-function Recording({
-  projectId,
-  replay,
-}: {
-  projectId: number;
-  replay: ReplayDetail;
-}) {
-  const t = useTranslations('replays');
-  const recording = useQuery(
-    replayQueries.recording(
-      projectId,
-      replay.id,
-      replay.segments.map((s) => s.segment_id),
-    ),
-  );
-  if (recording.isPending) return <Skeleton className="aspect-video w-full" />;
-  if (recording.isError) {
-    return <p className="text-sm text-sev-error-fg">{t('recordingFailed')}</p>;
-  }
-  if (!canReplay(recording.data)) {
-    return <p className="text-sm text-fg-subtle">{t('noSnapshot')}</p>;
-  }
-  return <ReplayPlayer events={recording.data} />;
-}
-
-function ReplayFacts({
-  projectId,
-  replay,
-}: {
-  projectId: number;
-  replay: ReplayDetail;
-}) {
-  const t = useTranslations('replays');
-  const facts: [string, string | null][] = [
-    [t('facts.type'), t(`type.${replay.replay_type}`)],
-    [t('facts.environment'), replay.environment || null],
-    [t('facts.release'), replay.release || null],
-    [
-      t('facts.browser'),
-      [replay.browser_name, replay.browser_version].filter(Boolean).join(' ') ||
-        null,
-    ],
-    [
-      t('facts.os'),
-      [replay.os_name, replay.os_version].filter(Boolean).join(' ') || null,
-    ],
-    [t('facts.device'), replay.device_name],
-  ];
-  return (
-    <aside className="flex w-full shrink-0 flex-col gap-5 text-sm lg:w-80">
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
-        {facts
-          .filter(([, value]) => value)
-          .map(([label, value]) => (
-            <div key={label} className="contents">
-              <dt className="text-fg-subtle">{label}</dt>
-              <dd className="truncate">{value}</dd>
-            </div>
-          ))}
-      </dl>
-      <section>
-        <h2 className="mb-1.5 font-medium">
-          {t('errorsTitle', { count: replay.events.length })}
-        </h2>
-        {replay.events.length === 0 ? (
-          <p className="text-fg-subtle">
-            {replay.error_ids.length > 0
-              ? t('errorsNotStored', { count: replay.error_ids.length })
-              : t('noErrors')}
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-1">
-            {replay.events.map((event) => (
-              <li key={event.id}>
-                <Link
-                  href={`/projects/${projectId}/issues/${event.issue_id}/events/${event.id}`}
-                  className="block truncate text-fg-brand hover:underline"
-                >
-                  {event.title}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      {replay.urls.length > 0 ? (
-        <section>
-          <h2 className="mb-1.5 font-medium">{t('pages')}</h2>
-          <ul className="flex flex-col gap-1 font-mono text-xs">
-            {replay.urls.map((url) => (
-              <li key={url} className="truncate" title={url}>
-                {url}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-    </aside>
+    </ReplayScreen>
   );
 }
 
 function ReplayLoading() {
   return (
     <PageLoading>
-      <div className="flex h-full flex-col">
-        <PageHeader
-          title={<Skeleton className="h-6 w-48" />}
-          summary={[<Skeleton key="summary" className="h-4 w-56" />]}
-        />
-        <Page>
-          <Skeleton className="aspect-video w-full" />
-        </Page>
-      </div>
+      <ReplayScreen>
+        <Skeleton className="m-page-gutter min-h-80 flex-1" />
+      </ReplayScreen>
     </PageLoading>
+  );
+}
+
+function ReplayScreen({
+  project,
+  replay,
+  children,
+}: {
+  project?: ProjectResponse;
+  replay?: Replay;
+  children: React.ReactNode;
+}) {
+  const t = useTranslations('replays');
+  // The rage ones are counted among the dead.
+  const deadOnly = replay
+    ? replay.count_dead_clicks - replay.count_rage_clicks
+    : 0;
+  return (
+    <div className="flex h-full flex-col">
+      {project && replay ? (
+        <title>
+          {t('meta.detailTitle', {
+            replay: replay.id.slice(0, 8),
+            project: project.name,
+          })}
+        </title>
+      ) : null}
+      <PageHeader
+        className="pt-5 pb-4"
+        title={replay ? (replay.user ?? t('anonymous')) : t('title')}
+        summary={
+          replay
+            ? [
+                <RelativeTime key="at" at={replay.started_at} />,
+                formatClock(replay.duration),
+                <Trouble key="errors" count={replay.count_errors}>
+                  {t('errorCount', { count: replay.count_errors })}
+                </Trouble>,
+                replay.count_rage_clicks > 0 ? (
+                  <Trouble key="rage" count={replay.count_rage_clicks}>
+                    {t('rageClickCount', { count: replay.count_rage_clicks })}
+                  </Trouble>
+                ) : null,
+                deadOnly > 0 ? t('deadClickCount', { count: deadOnly }) : null,
+                [replay.browser, replay.os].filter(Boolean).join(' · ') || null,
+                replay.release,
+                replay.environment,
+              ]
+            : [<Skeleton key="summary" className="h-4 w-48" />]
+        }
+        actions={
+          project && replay ? (
+            <ReplayActions projectId={project.id} replayId={replay.id} />
+          ) : null
+        }
+      />
+      <Page scroll={false} className="p-0">
+        {children}
+      </Page>
+    </div>
+  );
+}
+
+/** A count of what went wrong, red once there is any. */
+function Trouble({
+  count,
+  children,
+}: {
+  count: number;
+  children: React.ReactNode;
+}) {
+  return (
+    <span className={count > 0 ? 'text-sev-error-fg' : undefined}>
+      {children}
+    </span>
   );
 }

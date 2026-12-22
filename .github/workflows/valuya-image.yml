@@ -2,8 +2,8 @@ name: Valuya image
 
 # The image errors.valuya.be runs (Valuya/errors-deploy). Only on `valuya`,
 # the fork's integration branch: upstream main plus the Valuya work not yet
-# upstream (session replay). `main` stays equal to upstream, so this file
-# lives only here.
+# upstream (Google Chat alerts, issue merge and unmerge). `main` stays equal
+# to upstream, so this file lives only here.
 #
 # One image: the PostgreSQL server with the dashboard compiled in, amd64 only
 # (the k3s node is amd64). Tags: the full commit SHA, immutable, and `valuya`,

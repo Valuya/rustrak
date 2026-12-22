@@ -1,61 +1,104 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+  ReplayPlayer as Player,
+  type ReplayMark,
+  type ReplayPlayerLabels,
+} from '@rustrak/ui';
+import { type ReactNode, useMemo } from 'react';
+import {
+  type ActivityItem,
+  itemTone,
+  marked,
+  type Visit,
+} from '@/features/replay/lib/activity';
+import { useActivityText } from '@/features/replay/ui/hooks/use-activity-text';
+import type { ReplayerState } from '@/features/replay/ui/hooks/use-replayer';
 import { useTranslations } from '@/shared/i18n/use-translations';
-import type { RrwebEvent } from '../../model/replay';
-
-type PlayerHandle = { $destroy: () => void; triggerResize: () => void };
+import { ACTIVITY_ICON } from './activity-icons';
 
 /**
- * rrweb's player over a replay's events. The player and its styles are
- * loaded only when a replay is opened, so no other page pays for them.
+ * The design system's player over our engine: the recording's clock turned
+ * into the session's, and its activity into marks.
  */
-export function ReplayPlayer({ events }: { events: RrwebEvent[] }) {
-  const t = useTranslations('replays');
-  const target = useRef<HTMLDivElement>(null);
-  const [failed, setFailed] = useState(false);
+export function ReplayPlayer({
+  player,
+  visits,
+  items,
+  onSelect,
+  ...props
+}: {
+  player: ReplayerState;
+  visits: Visit[];
+  items: ActivityItem[];
+  /** A mark of the timeline was picked; the player is already going to it. */
+  onSelect?: (item: ActivityItem) => void;
+  shortcuts?: boolean;
+  actions?: ReactNode;
+  className?: string;
+}) {
+  const labels = usePlayerLabels();
+  const text = useActivityText();
+  const { start } = player;
 
-  useEffect(() => {
-    let player: PlayerHandle | null = null;
-    let cancelled = false;
-    const element = target.current;
-    if (!element) return;
-    void Promise.all([
-      import('rrweb-player'),
-      import('rrweb-player/dist/style.css'),
-    ])
-      .then(([{ default: Player }]) => {
-        if (cancelled) return;
-        const width = Math.max(320, element.clientWidth);
-        player = new Player({
-          target: element,
-          props: {
-            // The player keeps a copy: React's array stays untouched.
-            events: events.map((e) => ({ ...e })) as never,
-            width,
-            height: Math.round((width * 9) / 16),
-            autoPlay: false,
-            skipInactive: true,
-            showController: true,
-            mouseTail: false,
-          },
-        }) as unknown as PlayerHandle;
-      })
-      .catch(() => {
-        if (!cancelled) setFailed(true);
-      });
-    return () => {
-      cancelled = true;
-      player?.$destroy();
-      element.replaceChildren();
-    };
-  }, [events]);
-
-  if (failed) {
-    return <p className="text-sm text-fg-subtle">{t('playerFailed')}</p>;
-  }
-  return (
-    <div
-      ref={target}
-      className="replay-player w-full overflow-hidden rounded-lg border border-border-subtle bg-surface"
-    />
+  const pages = useMemo(
+    () => visits.map(({ at, url }) => ({ at: at - start, url })),
+    [visits, start],
   );
+  const marks = useMemo(
+    () =>
+      items.filter(marked).map(
+        (item): ReplayMark => ({
+          id: item.key,
+          at: item.at - start,
+          icon: ACTIVITY_ICON[item.kind],
+          tone: itemTone(item),
+          ...text(item),
+        }),
+      ),
+    [items, start, text],
+  );
+
+  return (
+    <Player
+      {...props}
+      playing={player.playing}
+      time={player.time}
+      total={player.total}
+      speed={player.speed}
+      onToggle={player.toggle}
+      onSeek={player.seek}
+      onSpeedChange={player.setSpeed}
+      // A phone's is a video, which has no quiet stretches to skip.
+      skipInactive={player.mobile ? undefined : player.skipInactive}
+      onSkipInactiveChange={player.setSkipInactive}
+      pages={pages}
+      marks={marks}
+      idle={player.idle}
+      labels={labels}
+      onSelectMark={(mark) => {
+        const item = items.find(({ key }) => key === mark.id);
+        if (item) onSelect?.(item);
+      }}
+    >
+      <div ref={player.box} className="absolute inset-0" />
+    </Player>
+  );
+}
+
+function usePlayerLabels(): ReplayPlayerLabels {
+  const t = useTranslations('replays');
+  return {
+    play: t('player.play'),
+    pause: t('player.pause'),
+    back: t('player.back10'),
+    forward: t('player.forward10'),
+    position: t('player.position'),
+    speed: t('player.speed'),
+    skipInactive: t('player.skipInactive'),
+    fullScreen: t('player.fullscreen'),
+    exitFullScreen: t('player.exitFullscreen'),
+    pages: t('player.pages'),
+    marks: t('activity.tab'),
+    events: (count) => t('activity.events', { count }),
+    more: (count) => t('activity.more', { count }),
+  };
 }

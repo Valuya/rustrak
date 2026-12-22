@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 use crate::db::DbPool;
 use crate::db::payload::{Column, Encoder, NO_DATA};
-use crate::digest::performance::Occurrence;
+use crate::digest::occurrence::Occurrence;
 use crate::error::{AppError, AppResult};
 use crate::models::{AlertType, Event, EventSummary};
 use crate::pagination::{EventCursor, SortOrder};
@@ -272,8 +272,6 @@ pub struct EventRow {
     pub event_type: &'static str,
     pub user_identity: Option<String>,
     pub trace_id: Option<String>,
-    /// The replay the error happened in (`contexts.replay.replay_id`).
-    pub replay_id: Option<Uuid>,
 }
 
 /// The `events` columns the digest decides: the row's id and where it groups.
@@ -326,13 +324,10 @@ impl EventRow {
             remote_addr: remote_addr.map(str::to_string),
             // A feedback is stored apart from errors so the event counts and
             // charts, which read `event_type = 'error'`, leave it out. So is
-            // an N+1 occurrence, a transaction's event as in Sentry.
+            // an issue the server raised, of the type Sentry gives it.
             event_type: match event_data.get("type").and_then(|v| v.as_str()) {
                 Some("feedback") => "feedback",
-                Some("transaction") if Occurrence::from_event(event_data).is_some() => {
-                    "transaction"
-                }
-                _ => "error",
+                _ => Occurrence::from_event(event_data).map_or("error", |o| o.kind.event_type),
             },
             user_identity: event_data
                 .get("user")
@@ -341,7 +336,6 @@ impl EventRow {
                 .pointer("/contexts/trace/trace_id")
                 .and_then(|v| v.as_str())
                 .map(|t| clamp(t, 64)),
-            replay_id: replay_id(event_data),
         }
     }
 
@@ -362,7 +356,7 @@ impl EventRow {
                 last_frame_filename, last_frame_module, last_frame_function,
                 level, platform, release, environment, server_name,
                 sdk_name, sdk_version, remote_addr, alert_type, issue_event_count, event_type,
-                user_identity, trace_id, replay_id
+                user_identity, trace_id
             ) "#,
         );
         insert.push_values(rows, |mut b, (row, link)| {
@@ -393,8 +387,7 @@ impl EventRow {
                 .push_bind(link.issue_event_count)
                 .push_bind(row.event_type)
                 .push_bind(&row.user_identity)
-                .push_bind(&row.trace_id)
-                .push_bind(row.replay_id);
+                .push_bind(&row.trace_id);
         });
         insert
             .push(" ON CONFLICT (project_id, event_id) DO NOTHING RETURNING project_id, event_id");
@@ -407,54 +400,5 @@ impl EventRow {
             .persistent(false)
             .fetch_all(&mut *conn)
             .await?)
-    }
-}
-
-/// The replay an event happened in: `contexts.replay.replay_id`, or else
-/// the replay tag the browser SDK sets.
-pub(crate) fn replay_id(event: &serde_json::Value) -> Option<Uuid> {
-    /// `replayId` is what @sentry/browser sets; `sentry.replay.id` what
-    /// Sentry's own processing writes.
-    const REPLAY_TAGS: [&str; 2] = ["replayId", "sentry.replay.id"];
-    let from_context = event
-        .pointer("/contexts/replay/replay_id")
-        .and_then(|v| v.as_str());
-    let from_tag = || match event.get("tags")? {
-        serde_json::Value::Object(tags) => {
-            REPLAY_TAGS.iter().find_map(|key| tags.get(*key)?.as_str())
-        }
-        serde_json::Value::Array(pairs) => pairs.iter().find_map(|pair| {
-            let pair = pair.as_array()?;
-            REPLAY_TAGS
-                .contains(&pair.first()?.as_str()?)
-                .then(|| pair.get(1)?.as_str())?
-        }),
-        _ => None,
-    };
-    from_context
-        .or_else(from_tag)
-        .and_then(|id| Uuid::parse_str(id).ok())
-}
-
-#[cfg(test)]
-mod replay_id_tests {
-    use super::replay_id;
-    use serde_json::json;
-
-    #[test]
-    fn the_replay_comes_from_the_context_then_the_tag() {
-        let id = "36b75d9fa11f45459412a96c41bdf691";
-        assert_eq!(
-            replay_id(&json!({"contexts": {"replay": {"replay_id": id}}}))
-                .map(|u| u.simple().to_string()),
-            Some(id.to_string())
-        );
-        assert!(replay_id(&json!({"tags": {"sentry.replay.id": id}})).is_some());
-        assert!(replay_id(&json!({"tags": [["sentry.replay.id", id]]})).is_some());
-        // What @sentry/browser sets on an error recorded in a replay.
-        assert!(replay_id(&json!({"tags": {"replayId": id}})).is_some());
-        assert!(replay_id(&json!({"tags": [["replayId", id]]})).is_some());
-        assert!(replay_id(&json!({"tags": {"sentry.replay.id": "nope"}})).is_none());
-        assert!(replay_id(&json!({})).is_none());
     }
 }

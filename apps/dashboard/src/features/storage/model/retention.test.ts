@@ -30,8 +30,8 @@ const forever = {
   metrics_days: null,
   uptime_days: null,
   crons_days: null,
-  debug_files_days: null,
   replays_days: null,
+  debug_files_days: null,
 };
 
 const settings: RetentionSettings = {
@@ -42,8 +42,8 @@ const settings: RetentionSettings = {
     metrics_days: null,
     uptime_days: null,
     crons_days: null,
-    debug_files_days: null,
     replays_days: null,
+    debug_files_days: null,
   },
   overrides: [
     {
@@ -54,8 +54,8 @@ const settings: RetentionSettings = {
       metrics_days: null,
       uptime_days: null,
       crons_days: null,
-      debug_files_days: null,
       replays_days: null,
+      debug_files_days: null,
     },
   ],
   frequency: 'daily',
@@ -80,7 +80,6 @@ const project = (patch: Partial<ProjectStorage>): ProjectStorage => ({
   metrics_count: 0,
   uptime_checks_count: 0,
   cron_checkins_count: 0,
-  replays_count: 0,
   source_maps_count: 0,
   estimated_bytes: 0,
   events_bytes: 0,
@@ -89,6 +88,7 @@ const project = (patch: Partial<ProjectStorage>): ProjectStorage => ({
   metrics_bytes: 0,
   uptime_bytes: 0,
   crons_bytes: 0,
+  replays_count: 0,
   replays_bytes: 0,
   ...patch,
 });
@@ -152,8 +152,8 @@ describe('windowsFor', () => {
       metrics_days: null,
       uptime_days: null,
       crons_days: null,
-      debug_files_days: null,
       replays_days: null,
+      debug_files_days: null,
     });
     expect(windowsFor(settings, 1)).toEqual(settings.defaults);
   });
@@ -191,9 +191,9 @@ describe('debug files', () => {
       plugin_rows: 0,
       uptime_checks: 0,
       cron_checkins: 0,
+      replays: 0,
       debug_files: 2,
       debug_files_bytes: 0,
-      replays: 0,
     };
     expect(removedParts(counts, (key) => key)).toEqual(['unit.debugFiles']);
   });
@@ -287,9 +287,9 @@ describe('estimateSize', () => {
     plugin_rows: 0,
     uptime_checks: 0,
     cron_checkins: 0,
+    replays: 0,
     debug_files: 0,
     debug_files_bytes: 0,
-    replays: 0,
   };
 
   it('is not guessed before the figures to price it are in', () => {
@@ -319,9 +319,9 @@ describe('estimateBytes', () => {
           plugin_rows: 0,
           uptime_checks: 0,
           cron_checkins: 0,
+          replays: 0,
           debug_files: 0,
           debug_files_bytes: 0,
-          replays: 0,
         },
         projects,
       ),
@@ -342,9 +342,9 @@ describe('removedParts', () => {
       plugin_rows: 0,
       uptime_checks: 0,
       cron_checkins: 0,
+      replays: 0,
       debug_files: 0,
       debug_files_bytes: 0,
-      replays: 0,
     };
     expect(removedParts(counts, (key) => key)).toEqual([
       'unit.errors',
@@ -535,9 +535,9 @@ describe('uptime checks', () => {
       plugin_rows: 0,
       uptime_checks: 2,
       cron_checkins: 0,
+      replays: 0,
       debug_files: 0,
       debug_files_bytes: 0,
-      replays: 0,
     };
     expect(estimateBytes(counts, withUptime)).toBe(200);
     expect(removedParts(counts, (key) => key)).toEqual(['unit.uptimeChecks']);
@@ -589,9 +589,9 @@ describe('cron check-ins', () => {
       plugin_rows: 0,
       uptime_checks: 0,
       cron_checkins: 1,
+      replays: 0,
       debug_files: 0,
       debug_files_bytes: 0,
-      replays: 0,
     };
     expect(estimateBytes(counts, crons)).toBe(150);
     expect(removedParts(counts, (key) => key)).toEqual(['unit.cronCheckIns']);
@@ -599,14 +599,14 @@ describe('cron check-ins', () => {
 });
 
 describe('session replays', () => {
-  it('are a kind of their own, priced, aged, deleted and named', () => {
+  it('are a kind of their own, priced by their files, aged, deleted and named', () => {
     const replays = [
       project({
         project_id: 5,
         project_name: 'shop',
         replays_count: 4,
-        replays_bytes: 4_000,
-        estimated_bytes: 4_000,
+        replays_bytes: 800,
+        estimated_bytes: 800,
       }),
     ];
     const s = summarize({
@@ -622,15 +622,16 @@ describe('session replays', () => {
             metrics: none,
             uptime: none,
             crons: none,
-            replays: { counts: [1, 0, 0, 3, 0, 0, 0], oldest: null },
+            replays: { counts: [2, 0, 0, 2, 0, 0, 0], oldest: null },
           },
         ],
       },
       sourceMaps: { files: 0, bytes: 0 },
       settings: { ...keepAll, defaults: { ...forever, replays_days: 30 } },
     });
-    expect(s.kinds.replays).toEqual({ bytes: 4_000, rows: 4 });
-    expect(s.frees).toBe(3_000);
+    expect(s.kinds.replays).toEqual({ bytes: 800, rows: 4 });
+    // The two past 30 days, at 200 bytes each.
+    expect(s.frees).toBe(400);
 
     const counts: CleanupCounts = {
       events: 0,
@@ -643,11 +644,11 @@ describe('session replays', () => {
       plugin_rows: 0,
       uptime_checks: 0,
       cron_checkins: 0,
+      replays: 1,
       debug_files: 0,
       debug_files_bytes: 0,
-      replays: 2,
     };
-    expect(estimateBytes(counts, replays)).toBe(2_000);
+    expect(estimateBytes(counts, replays)).toBe(200);
     expect(removedParts(counts, (key) => key)).toEqual(['unit.replays']);
   });
 });

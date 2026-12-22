@@ -154,7 +154,6 @@
     "overviewDescription": "健全性、ボリューム、最新のイシューを一目で確認できます。",
     "issuesDescription": "フィンガープリントでグループ化されたエラーと例外。",
     "releasesDescription": "デプロイと各バージョンの健全性。",
-    "replaysDescription": "エラーの前にユーザーが行った操作のセッション録画。",
     "performanceDescription": "トランザクションのタイミングとスパンのウォーターフォール。",
     "webVitalsDescription": "実際のユーザーに対する各ページの読み込みと応答の速さ。",
     "agentsDescription": "AI エージェントのトレースとその中のスパン。",
@@ -193,6 +192,7 @@
     "close": "閉じる",
     "hidePages": "ページを非表示",
     "cronsDescription": "スケジュールされたジョブとその実行結果。",
+    "replaysDescription": "エラーの前にユーザーが見て操作した内容。",
     "uptimeDescription": "サーバーがリクエストする URL と応答の有無。",
     "feedbackDescription": "ユーザーがアプリから報告した内容。",
     "rolesDescription": "各ロールに許可する操作を定義",
@@ -645,7 +645,12 @@
         "muted": "アーカイブ済み",
         "all": "すべて"
       },
-      "project": "プロジェクト"
+      "project": "プロジェクト",
+      "category": "カテゴリー",
+      "categories": {
+        "performance": "パフォーマンス",
+        "frontend": "フロントエンド"
+      }
     },
     "detail": {
       "linkCopied": "リンクをコピーしました",
@@ -664,6 +669,7 @@
       "properties": "プロパティ",
       "tags": "タグ",
       "code": "コード",
+      "replays": "リプレイ",
       "activity": "アクティビティ",
       "resolvedInNextRelease": "次のリリースで",
       "resolvedInRelease": "{version} で",
@@ -940,7 +946,6 @@
       "overview": "概要",
       "issues": "イシュー",
       "releases": "リリース",
-      "replays": "リプレイ",
       "performance": "パフォーマンス",
       "webVitals": "Web Vitals",
       "agents": "エージェント",
@@ -948,6 +953,7 @@
       "metrics": "メトリクス",
       "settings": "設定",
       "crons": "Crons",
+      "replays": "リプレイ",
       "uptime": "稼働監視",
       "feedback": "ユーザーフィードバック",
       "groupTriage": "トリアージ",
@@ -1405,6 +1411,10 @@
         "name": "エスカレート",
         "description": "エスカレートするまでアーカイブしたイシューに、通常より多くのイベントが届きます。"
       },
+      "resolved": {
+        "name": "解決",
+        "description": "誰かが解決したか、モニターが復旧して、イシューが解決されます。"
+      },
       "metric_monitor": {
         "name": "メトリクスしきい値",
         "description": "メトリクスがウィンドウ内でしきい値を超えると issue を開きます。"
@@ -1417,11 +1427,14 @@
         "regression": "<strong>解決済みのイシューが再発</strong>したとき",
         "new_feedback": "<strong>ユーザーがフィードバックを送信</strong>したとき",
         "new_event": "<strong>イベント</strong>が届いたとき",
-        "escalating": "<strong>アーカイブしたイシューがエスカレート</strong>したとき"
+        "escalating": "<strong>アーカイブしたイシューがエスカレート</strong>したとき",
+        "resolved": "<strong>イシューが解決</strong>したとき"
       },
+      "whenAny": "<strong>{triggers}</strong>のとき",
       "inEnvironments": "、<strong>{envs}</strong> 環境で",
       "atLevel": "、レベル <strong>{level}</strong> 以上で",
       "afterEvents": "、<strong>{count} 件のイベント</strong>に達したら",
+      "newIssuesAfterEvents": "、新しいイシューは<strong>{count} 件のイベント</strong>に達したときのみ",
       "notify": "、<strong>{channels}</strong> に通知します",
       "notifyNobody": "、まだ<strong>誰にも通知しません</strong>",
       "atMostOnce": {
@@ -1580,6 +1593,7 @@
       "new_feedback": "ユーザーフィードバックの通知を受け取る",
       "new_event": "すべてのイベントを受け取る",
       "escalating": "エスカレートしたイシューを通知",
+      "resolved": "解決の通知を受け取る",
       "metric_monitor": "メトリクスがしきい値を超えたとき"
     },
     "table": {
@@ -1590,7 +1604,7 @@
       "frequency": "最大頻度",
       "lastSent": "最終トリガー",
       "active": "有効",
-      "afterEvents": "{count} 件のイベントの後"
+      "afterEvents": "新しいイシューは {count} 件のイベントの後"
     },
     "detail": {
       "created": "作成日",
@@ -1761,67 +1775,164 @@
   },
   "replays": {
     "title": "リプレイ",
-    "listTitle": "リプレイ",
-    "detailTitle": "リプレイ",
     "count": "{count, plural, other {# 件のリプレイ}}",
+    "errorCount": "{count, plural, =0 {エラーなし} other {# 件のエラー}}",
+    "emptyPage": "このページにリプレイはありません",
     "empty": {
       "title": "リプレイはまだありません",
-      "description": "ブラウザ SDK に replayIntegration を追加し、replaysSessionSampleRate または replaysOnErrorSampleRate を設定してください。録画がここに表示されます。"
+      "description": "ブラウザ SDK に <code>replayIntegration()</code> を追加し、<code>replaysSessionSampleRate</code> または <code>replaysOnErrorSampleRate</code> を 0 より大きい値に設定すると、セッションがここに届きます。モバイルアプリは、Android または iOS の SDK で Session Replay を有効にすると送信されます。"
     },
-    "withErrors": "エラーあり",
     "columns": {
       "replay": "リプレイ",
-      "browser": "ブラウザ",
       "duration": "長さ",
       "errors": "エラー",
-      "size": "サイズ",
-      "started": "開始"
-    },
-    "fields": {
-      "user": "ユーザー",
-      "environment": "環境",
-      "release": "リリース"
-    },
-    "sort": {
-      "shortest": "短い順",
-      "longest": "長い順",
-      "fewest": "エラーが少ない順",
-      "most": "エラーが多い順",
-      "oldest": "古い順",
-      "newest": "新しい順"
-    },
-    "search": "訪問した URL を検索…",
-    "emptyFiltered": "一致するリプレイはありません。",
-    "anonymous": "匿名",
-    "errors": "{count, plural, =0 {エラーなし} other {# 件のエラー}}",
-    "segments": "{count, plural, other {# セグメント}}",
-    "delete": "リプレイを削除",
-    "deleteConfirm": "このリプレイと録画を削除しますか？この操作は元に戻せません。",
-    "recordingFailed": "録画を読み込めませんでした。",
-    "noSnapshot": "この録画にはページの完全なスナップショットがないため、再生できません。",
-    "playerFailed": "プレーヤーを起動できませんでした。",
-    "facts": {
-      "type": "種類",
-      "environment": "環境",
-      "release": "リリース",
-      "browser": "ブラウザ",
       "os": "OS",
-      "device": "デバイス"
+      "browser": "ブラウザ",
+      "deadClicks": "デッドクリック",
+      "rageClicks": "レイジクリック",
+      "element": "要素",
+      "activity": "アクティビティ"
     },
-    "type": {
+    "meta": {
+      "listTitle": "リプレイ · {project}",
+      "detailTitle": "リプレイ {replay} · {project}"
+    },
+    "player": {
+      "play": "再生",
+      "pause": "一時停止",
+      "position": "再生位置",
+      "speed": "速度",
+      "empty": "このリプレイにはまだ再生できる内容がありません。",
+      "skipInactive": "無操作をスキップ",
+      "fullscreen": "全画面",
+      "back10": "10 秒戻る",
+      "forward10": "10 秒進む",
+      "pages": "訪れたページ",
+      "exitFullscreen": "全画面表示を終了",
+      "copyLink": "この時点へのリンクをコピー",
+      "linkCopied": "リンクをコピーしました"
+    },
+    "openReplay": "リプレイを開く",
+    "clipFailed": "リプレイを読み込めませんでした",
+    "allReplays": "すべてのリプレイ",
+    "countOfIssue": "{count, plural, other {この issue のリプレイ # 件}}",
+    "seeAll": "{count, plural, =1 {リプレイを見る} other {# 件のリプレイをすべて見る}}",
+    "panels": {
+      "console": "コンソール",
+      "network": "ネットワーク",
+      "errors": "エラー",
+      "error": "エラー",
+      "crumb": {
+        "click": "クリック",
+        "input": "入力",
+        "deadClick": "デッドクリック",
+        "rageClick": "レイジクリック",
+        "tap": "タップ",
+        "swipe": "スワイプ",
+        "scroll": "スクロール",
+        "foreground": "アプリがフォアグラウンド",
+        "background": "アプリがバックグラウンド",
+        "connectivity": "接続",
+        "battery": "バッテリー",
+        "orientation": "画面の向き"
+      },
+      "empty": {
+        "console": "コンソール出力はありません。",
+        "network": "リクエストは記録されていません。",
+        "errors": "このリプレイ中のエラーはありません。"
+      },
+      "trace": "トレース",
+      "tags": "タグ"
+    },
+    "anonymous": "匿名",
+    "search": "URL、ユーザー、タグで検索...",
+    "environment": "環境",
+    "tabs": {
+      "replays": "リプレイ",
+      "selectors": "セレクター"
+    },
+    "selectors": {
+      "count": "{count} 個の要素",
+      "empty": {
+        "title": "デッドクリックはありません",
+        "description": "7 秒間反応のなかったリンクやボタンのクリックが、要素ごとにここに表示されます。"
+      }
+    },
+    "countOfSelector": "{selector} でデッドクリックがあったリプレイ {count} 件",
+    "has": {
+      "label": "含む",
+      "errors": "エラー",
+      "deadClicks": "デッドクリック",
+      "rageClicks": "レイジクリック"
+    },
+    "actions": {
+      "more": "その他の操作",
+      "delete": "削除",
+      "deleteTitle": "このリプレイを削除しますか?",
+      "deleteDescription": "録画も一緒に削除されます。記録されたエラーは残ります。",
+      "confirmDelete": "削除",
+      "cancel": "キャンセル",
+      "deleted": "リプレイを削除しました",
+      "deleteFailed": "リプレイを削除できませんでした"
+    },
+    "memory": {
+      "used": "使用中のヒープメモリ"
+    },
+    "network": {
+      "url": "URL",
+      "type": "種類",
+      "method": "メソッド",
+      "status": "ステータスコード",
+      "unknown": "不明",
+      "requestSize": "リクエストボディのサイズ",
+      "responseSize": "レスポンスボディのサイズ",
+      "duration": "所要時間",
+      "requestHeaders": "リクエストヘッダー",
+      "responseHeaders": "レスポンスヘッダー",
+      "query": "クエリ文字列パラメータ",
+      "requestBody": "リクエストボディ",
+      "responseBody": "レスポンスボディ",
+      "urlSkipped": "ヘッダーとボディを記録するには、replayIntegration() の networkDetailAllowUrls にこの URL を追加してください。",
+      "warning": {
+        "MAYBE_JSON_TRUNCATED": "ボディが大きすぎるため切り詰められました。",
+        "TEXT_TRUNCATED": "ボディが大きすぎるため切り詰められました。",
+        "BODY_PARSE_ERROR": "SDK はボディを解析できませんでした。",
+        "BODY_PARSE_TIMEOUT": "SDK のボディ解析がタイムアウトしました。",
+        "UNPARSEABLE_BODY_TYPE": "SDK はこの種類のボディを記録できません。"
+      }
+    },
+    "trace": {
+      "failed": "トレースを読み込めませんでした"
+    },
+    "tags": {
+      "failed": "タグを読み込めませんでした"
+    },
+    "release": "リリース",
+    "durationSeconds": "長さ（秒）",
+    "oldest": "古い順",
+    "newest": "新しい順",
+    "rageClickCount": "レイジクリック {count} 件",
+    "deadClickCount": "デッドクリック {count} 件",
+    "activity": {
+      "tab": "アクティビティ",
+      "all": "すべて",
+      "actions": "操作",
+      "search": "アクティビティを検索...",
+      "filter": "表示",
+      "empty": "クリックや入力は記録されていません。",
+      "noMatch": "検索に一致するものはありません。",
+      "events": "{count} 件のイベント",
+      "more": "他 {count} 件",
+      "requests": "{count} 件のリクエスト",
+      "openIssue": "課題を開く"
+    },
+    "details": {
+      "tab": "詳細",
       "session": "セッション",
-      "buffer": "エラー時"
-    },
-    "errorsTitle": "{count, plural, other {# 件のエラー}}",
-    "errorsNotStored": "{count, plural, other {SDK が報告した # 件のエラーはここに保存されていません。}}",
-    "noErrors": "このリプレイ中にエラーはありません。",
-    "pages": "訪問したページ",
-    "watchEventReplay": "このイベントのリプレイを見る",
-    "video": {
-      "segment": "セグメント {current} / {total}",
-      "previous": "前のセグメント",
-      "next": "次のセグメント",
-      "failed": "このセグメントの動画を再生できませんでした。"
+      "user": "ユーザー",
+      "started": "開始",
+      "id": "リプレイ ID",
+      "sdkOptions": "SDK オプション"
     }
   },
   "transactions": {
@@ -2080,9 +2191,9 @@
       "metrics": "メトリクス",
       "uptime": "稼働チェック",
       "crons": "Cron チェックイン",
-      "replays": "セッションリプレイ",
       "sourceMaps": "ソースマップ",
-      "debugFiles": "ソースマップとデバッグファイル"
+      "debugFiles": "ソースマップとデバッグファイル",
+      "replays": "セッションリプレイ"
     },
     "overview": {
       "title": "使用中のストレージ",
@@ -2183,11 +2294,11 @@
       "metrics": "{count, plural, other {# 件のメトリクス}}",
       "uptimeChecks": "{count, plural, other {# 件の稼働チェック}}",
       "cronCheckIns": "{count, plural, other {# 件の cron チェックイン}}",
-      "replays": "{count, plural, other {# 件のセッションリプレイ}}",
       "emptyIssues": "{count} 件の空のイシュー",
       "sourceMaps": "{count} 件の未使用のソースマップ",
       "pluginRows": "{count} 行のプラグインデータ",
-      "debugFiles": "{count, plural, other {未使用のデバッグファイル #件}}"
+      "debugFiles": "{count, plural, other {未使用のデバッグファイル #件}}",
+      "replays": "{count} 件のセッションリプレイ"
     },
     "deleteAction": "今すぐデータを削除",
     "kindHint": {
@@ -2197,8 +2308,8 @@
       "metrics": "カウンター、ゲージ、分布",
       "uptime": "監視対象 URL へのリクエスト",
       "crons": "スケジュールジョブが報告した実行",
-      "replays": "記録したブラウザセッション（終了時刻で判定）",
-      "debugFiles": "最後のアップロードまたは使用から数えます。エラーのシンボル化に使われているものは保持されます"
+      "debugFiles": "最後のアップロードまたは使用から数えます。エラーのシンボル化に使われているものは保持されます",
+      "replays": "ブラウザーが記録した、ユーザーが見て操作した内容"
     },
     "delete": {
       "title": "今すぐデータを削除",
@@ -2574,10 +2685,16 @@
         "showOlderFailed": "古いフィードバックを読み込めませんでした。"
       },
       "sectionAttachments": "添付ファイル",
-      "sectionReplay": "リプレイ",
       "attachmentDownload": "ダウンロード",
       "attachmentsFailed": "添付ファイルを読み込めませんでした",
-      "userFeedbackFailed": "ユーザーフィードバックを読み込めませんでした"
+      "userFeedbackFailed": "ユーザーフィードバックを読み込めませんでした",
+      "sectionReplay": "セッションリプレイ",
+      "sectionEvidence": "証拠",
+      "evidence": {
+        "clicked_element": "クリックされた要素",
+        "selector": "セレクターパス",
+        "component_name": "React コンポーネント"
+      }
     },
     "feedback": {
       "title": "ユーザーフィードバック",
@@ -2603,7 +2720,8 @@
       "page": "ページ",
       "received": "受信日時",
       "openIssue": "イシューとして開く",
-      "back": "一覧に戻る"
+      "back": "一覧に戻る",
+      "replay": "セッションリプレイ"
     },
     "spanCount": "{count} 件のスパン",
     "metricDetail": {
@@ -2903,11 +3021,11 @@
         "issues": "エラーと例外をイシューにグループ化したものです。",
         "feedback": "ユーザーがフィードバックウィジェットから送信した内容です。",
         "releases": "セッションに基づくリリースヘルスです。",
-        "replays": "セッション録画の再生。",
         "performance": "トランザクションとスパンです。",
         "logs": "SDK からの構造化ログです。",
         "metrics": "SDK から送られるカウンター、ゲージ、分布。",
         "crons": "スケジュール済みジョブからのチェックインです。",
+        "replays": "セッションリプレイ：ユーザーがブラウザで見て操作した内容。",
         "agents": "AI エージェントのトレース：パフォーマンスデータ内の gen_ai スパンです。"
       }
     },
@@ -3060,6 +3178,7 @@
         "description": "このバージョンはインストール済みのものより多くを要求しています:",
         "confirm": "承認してインストール",
         "host": "{host} を呼び出す",
+        "mcpTool": "MCP ツール {tool} を公開する",
         "hostSetting": "設定 {setting} のホストを呼び出す",
         "event": "{event} イベントを受け取る",
         "integration": "{integration} 経由で送信",
@@ -3082,6 +3201,15 @@
         "none": "使用する種類のインテグレーションはまだありません",
         "failed": "インテグレーションを変更できませんでした"
       }
+    },
+    "replayIssues": {
+      "title": "リプレイのイシュー",
+      "note": "セッションリプレイで見つかり、個別のイシューになる問題です。",
+      "rageClicks": "レイジクリック",
+      "rageClicksNote": "同じリンクやボタンが 5 回以上クリックされても、何も起こりませんでした。",
+      "hydrationErrors": "ハイドレーションエラー",
+      "hydrationErrorsNote": "サーバーが生成した HTML とページが一致しないことを React が検出しました。",
+      "saveFailed": "リプレイのイシュー設定を保存できませんでした"
     }
   },
   "github": {
@@ -3553,7 +3681,8 @@
       "start": "開始",
       "status": "ステータス",
       "spanId": "スパン ID",
-      "missingInstrumentation": "計測が不足しています"
+      "missingInstrumentation": "計測が不足しています",
+      "replay": "セッションリプレイ"
     },
     "overview": {
       "title": "概要",
@@ -3656,11 +3785,11 @@
       "metrics": "メトリクス",
       "sessions": "リリースヘルス",
       "releases": "リリース",
-      "replays": "リプレイ",
       "source-maps": "ソースマップとデバッグファイル",
       "alert-rules": "アラートルール",
       "monitors": "Cron モニター",
       "uptime": "稼働モニター",
+      "replays": "セッションリプレイ",
       "project": "プロジェクト設定",
       "client-keys": "SDK キー（DSN）",
       "project-members": "プロジェクトメンバー",
@@ -3743,8 +3872,8 @@
       "logs": "プロジェクトのログストリーム。",
       "metrics": "アプリケーションメトリクス：カウンター、ゲージ、分布。",
       "sessions": "リリースヘルス：クラッシュフリーセッションとユーザー。",
+      "replays": "セッションリプレイ：ユーザーがブラウザで見たこと、したこと。",
       "releases": "リリース、そのコミットとデプロイ。",
-      "replays": "セッション録画とそのセグメント。",
       "source-maps": "読みやすいスタックトレースを表示するために使用されるソースマップとデバッグファイル。",
       "alert-rules": "条件が満たされたときに Slack、Webhook、メールで通知を送信するルール。",
       "monitors": "Cron モニターとそのチェックイン。",
@@ -3950,6 +4079,7 @@
   "uptime": {
     "title": "稼働監視",
     "newMonitor": "新しいモニター",
+    "newAlert": "新しいアラート",
     "count": "{count, plural, other {# 件のモニター}}",
     "downCount": "{count, plural, other {# 件ダウン}}",
     "never": "なし",

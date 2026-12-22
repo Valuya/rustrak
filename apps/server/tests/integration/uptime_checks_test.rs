@@ -5,6 +5,7 @@ use crate::common::TestDb;
 use chrono::{DateTime, Duration, Utc};
 use rustrak::db::DbPool;
 use rustrak::digest::processors::Processors;
+use rustrak::models::AlertType;
 use rustrak::models::uptime::{CreateUptimeMonitor, UpdateUptimeMonitor, UptimeMonitorStatus};
 use rustrak::services::ProjectService;
 use rustrak::services::uptime::UptimeService;
@@ -85,6 +86,10 @@ struct Setup {
 }
 
 async fn setup() -> Setup {
+    setup_with(crate::common::config()).await
+}
+
+async fn setup_with(config: rustrak::config::Config) -> Setup {
     let db = TestDb::new().await;
     let project_id = ProjectService::create(
         &db.pool,
@@ -102,7 +107,7 @@ async fn setup() -> Setup {
         &db.pool,
         &rustrak::config::Config {
             ingest_dir: ingest.path().to_path_buf(),
-            ..crate::common::config()
+            ..config
         },
     );
     Setup {
@@ -244,6 +249,10 @@ async fn downtime_opens_one_issue_after_the_threshold_and_recovery_resolves_it()
 
 /// A new-issue rule with a webhook channel, filtered by `conditions`.
 async fn rule(s: &Setup, name: &str, conditions: serde_json::Value) {
+    rule_on(s, name, AlertType::NewIssue, conditions).await;
+}
+
+async fn rule_on(s: &Setup, name: &str, alert_type: AlertType, conditions: serde_json::Value) {
     use rustrak::models::alert::*;
     use rustrak::services::AlertService;
     let channel = AlertService::create_channel(
@@ -263,7 +272,7 @@ async fn rule(s: &Setup, name: &str, conditions: serde_json::Value) {
         s.project_id,
         CreateAlertRule {
             name: name.to_string(),
-            alert_type: AlertType::NewIssue,
+            alert_types: vec![alert_type],
             conditions,
             cooldown_minutes: 0,
             channels: vec![AlertRuleChannelInput {
@@ -306,6 +315,56 @@ async fn an_outage_fires_only_the_rules_its_issue_type_passes() {
     .await
     .unwrap();
     assert_eq!(fired, ["outages"]);
+}
+
+/// The names of the rules that fired, in order.
+async fn fired(s: &Setup) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT r.name FROM alert_history h JOIN alert_rules r ON r.id = h.alert_rule_id \
+         WHERE h.project_id = $1 ORDER BY h.id",
+    )
+    .bind(s.project_id)
+    .fetch_all(&s.db.pool)
+    .await
+    .unwrap()
+}
+
+async fn fire_resolved(s: &Setup) {
+    rustrak::services::AlertService::fire_resolved(
+        &s.db.pool,
+        "http://dashboard",
+        &Default::default(),
+    )
+    .await
+    .unwrap();
+}
+
+#[actix_web::test]
+async fn each_recovery_fires_the_resolved_rules_once() {
+    let s = setup().await;
+    let target = Target::start().await;
+    create(&s, config(&target.url)).await;
+    let outage = json!({ "issue_type": { "value": "uptime_domain_failure" } });
+    rule_on(&s, "up again", AlertType::Resolved, outage).await;
+
+    target.answer(500);
+    let at = run_minutes(&s, Utc::now(), 3).await;
+    fire_resolved(&s).await;
+    assert!(fired(&s).await.is_empty(), "still down");
+
+    target.answer(200);
+    let at = run_minutes(&s, at, 2).await;
+    fire_resolved(&s).await;
+    fire_resolved(&s).await;
+    assert_eq!(fired(&s).await, ["up again"]);
+
+    // The next outage of the same monitor ends in an alert of its own.
+    target.answer(500);
+    let at = run_minutes(&s, at, 3).await;
+    target.answer(200);
+    run_minutes(&s, at, 1).await;
+    fire_resolved(&s).await;
+    assert_eq!(fired(&s).await, ["up again", "up again"]);
 }
 
 #[actix_web::test]
@@ -811,4 +870,224 @@ async fn only_the_first_10_kb_of_the_body_are_read() {
     target.answer_with(200, r#"{"ok":true}"#);
     run_minutes(&s, Utc::now(), 1).await;
     assert_eq!(last_check(&s.db.pool, id).await.0, "success");
+}
+
+/// What the checked server answers never reaches the check's reason: whoever
+/// reads a project's checks is not whoever may read that server.
+#[actix_web::test]
+async fn an_assertion_error_never_shows_the_response() {
+    let s = setup().await;
+    let target = Target::start().await;
+    target.answer_with(200, r#"{"token":"s3cr3t","none":null,"list":["s3cr3t"]}"#);
+    let literal = json!({"jsonpath_op": "literal", "value": "x"});
+    let glob = json!({"jsonpath_op": "glob", "pattern": {"value": "x*"}});
+    let mut ids = Vec::new();
+    for (path, operand) in [("$", &literal), ("$.list", &literal), ("$", &glob)] {
+        ids.push(
+            create(
+                &s,
+                with_assertion(
+                    &target.url,
+                    json!({"op": "json_path", "value": path,
+                           "operator": {"cmp": "equals"}, "operand": operand}),
+                ),
+            )
+            .await,
+        );
+    }
+    let by_header = |value: &str| {
+        json!({"op": "header_check",
+               "key_op": {"cmp": "equals"},
+               "key_operand": {"header_op": "literal", "value": "content-type"},
+               "value_op": {"cmp": "equals"},
+               "value_operand": {"header_op": "literal", "value": value}})
+    };
+    for value in ["1", "true"] {
+        ids.push(create(&s, with_assertion(&target.url, by_header(value))).await);
+    }
+
+    run(&s, Utc::now()).await;
+
+    for id in ids {
+        let (_, kind, reason) = last_check(&s.db.pool, id).await;
+        assert_eq!(kind.as_deref(), Some("assertion_evaluation_error"));
+        let reason = reason.unwrap();
+        assert!(!reason.contains("s3cr3t"), "{reason}");
+        assert!(!reason.contains("application/json"), "{reason}");
+    }
+}
+
+/// Cloud metadata hands the machine's credentials to whoever asks from it.
+#[actix_web::test]
+async fn cloud_metadata_is_never_requested_not_even_through_a_redirect() {
+    let s = setup().await;
+    let mut ids = Vec::new();
+    for url in [
+        "http://169.254.169.254/latest/meta-data/",
+        "http://[::ffff:169.254.169.254]/",
+        "http://2852039166/",
+    ] {
+        ids.push(create(&s, config(url)).await);
+    }
+    ids.push(create(&s, config(&redirect_to("http://169.254.169.254/").await)).await);
+
+    run(&s, Utc::now()).await;
+
+    for id in ids {
+        let (status, kind, reason) = last_check(&s.db.pool, id).await;
+        assert_eq!(status, "failure");
+        assert_eq!(kind.as_deref(), Some("connection_error"));
+        let reason = reason.unwrap();
+        assert!(reason.starts_with("Destination not allowed"), "{reason}");
+    }
+}
+
+/// With loopback trusted, a monitor pointed at Rustrak itself would otherwise
+/// act as the owner for whoever may create one.
+#[actix_web::test]
+async fn a_check_of_rustrak_itself_never_acts_as_the_owner() {
+    let s = setup().await;
+    rustrak::services::UsersService::create_user(
+        &s.db.pool,
+        &rustrak::models::CreateUserRequest {
+            email: "owner@example.com".to_string(),
+            password: "password123".to_string(),
+        },
+        rustrak::models::UserRole::Admin,
+    )
+    .await
+    .unwrap();
+    let mut trusting = crate::common::config();
+    trusting.auth_trusted_networks = vec!["127.0.0.0/8".parse().unwrap()];
+    let state = crate::common::state(&s.db.pool, trusting).await;
+    let server = actix_web::HttpServer::new(move || rustrak::app::app(&state))
+        .workers(1)
+        .bind("127.0.0.1:0")
+        .unwrap();
+    let url = format!("http://{}/api/projects", server.addrs()[0]);
+    actix_web::rt::spawn(server.run());
+
+    // The same request from anyone else on the network is the owner's.
+    let direct = reqwest::Client::new()
+        .post(&url)
+        .json(&json!({"name": "direct"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(direct.status(), 201);
+
+    let mut c = config(&url);
+    c["method"] = json!("POST");
+    c["headers"] = json!([["Content-Type", "application/json"]]);
+    c["body"] = json!(r#"{"name":"escalated"}"#);
+    create(&s, c).await;
+    // Without configured headers, a check goes through the other client.
+    let plain = create(&s, config(&url)).await;
+    let redirected = create(&s, config(&redirect_to(&url).await)).await;
+    run(&s, Utc::now()).await;
+
+    let names: Vec<String> = sqlx::query_scalar("SELECT name FROM projects ORDER BY id")
+        .fetch_all(&s.db.pool)
+        .await
+        .unwrap();
+    assert_eq!(names, ["Uptime", "direct"]);
+    for id in [plain, redirected] {
+        let code: Option<i32> =
+            sqlx::query_scalar("SELECT http_status_code FROM uptime_checks WHERE monitor_id = $1")
+                .bind(id)
+                .fetch_one(&s.db.pool)
+                .await
+                .unwrap();
+        assert_eq!(code, Some(401));
+    }
+}
+
+#[actix_web::test]
+async fn private_networks_can_be_closed_to_checks() {
+    let s = setup_with(rustrak::config::Config {
+        uptime_allow_private_networks: false,
+        ..crate::common::config()
+    })
+    .await;
+    let target = Target::start().await;
+    let by_ip = create(&s, config(&target.url)).await;
+    let by_name = create(&s, config(&target.url.replace("127.0.0.1", "localhost"))).await;
+
+    run(&s, Utc::now()).await;
+
+    for id in [by_ip, by_name] {
+        let (_, kind, reason) = last_check(&s.db.pool, id).await;
+        assert_eq!(kind.as_deref(), Some("connection_error"));
+        assert_eq!(
+            reason.as_deref(),
+            Some("Destination not allowed: it is not on the public internet")
+        );
+    }
+    assert!(target.requests.lock().unwrap().is_empty());
+}
+
+/// The migration that takes answers out of the reasons already stored.
+#[actix_web::test]
+async fn stored_reasons_lose_the_response_they_quoted() {
+    let s = setup().await;
+    let target = Target::start().await;
+    let id = create(&s, config(&target.url)).await;
+    for (kind, reason) in [
+        (
+            "assertion_evaluation_error",
+            r#"cannot compare {"t":"s3cr3t"} with "x""#,
+        ),
+        (
+            "assertion_evaluation_error",
+            r#"header value "s3cr3t" is not a number"#,
+        ),
+        (
+            "assertion_evaluation_error",
+            r#"a glob cannot match ["s3cr3t"]"#,
+        ),
+        ("assertion_evaluation_error", "the body is not JSON: EOF"),
+        ("failure", "Got non 2xx status: 503"),
+    ] {
+        sqlx::query(
+            "INSERT INTO uptime_checks (id, project_id, monitor_id, status, status_reason_type, \
+             status_reason, duration_ms, trace_id, scheduled_at, created_at) \
+             VALUES ($1, $2, $3, 'failure', $4, $5, 1, 't', $6, $6)",
+        )
+        .bind(uuid::Uuid::new_v4())
+        .bind(s.project_id)
+        .bind(id)
+        .bind(kind)
+        .bind(reason)
+        .bind(Utc::now())
+        .execute(&s.db.pool)
+        .await
+        .unwrap();
+    }
+
+    #[cfg(feature = "sqlite")]
+    let sql = include_str!(
+        "../../migrations/sqlite/20261231000000_uptime_reasons_without_responses.up.sql"
+    );
+    #[cfg(not(feature = "sqlite"))]
+    let sql = include_str!(
+        "../../migrations/postgres/20261231000000_uptime_reasons_without_responses.up.sql"
+    );
+    sqlx::raw_sql(sql).execute(&s.db.pool).await.unwrap();
+
+    let mut reasons: Vec<String> = sqlx::query_scalar("SELECT status_reason FROM uptime_checks")
+        .fetch_all(&s.db.pool)
+        .await
+        .unwrap();
+    reasons.sort();
+    let scrubbed = "The assertion could not be evaluated on the response";
+    assert_eq!(
+        reasons,
+        [
+            "Got non 2xx status: 503",
+            scrubbed,
+            scrubbed,
+            scrubbed,
+            "the body is not JSON: EOF"
+        ]
+    );
 }

@@ -52,6 +52,14 @@ watching that test, and only that test, go red.
 | A search narrows the list and survives a reload | `issues` | Search not read back from the URL |
 | The all-projects list names each issue's project | `issues` | Rows labelled with another project |
 | **Everything else an SDK sends** | | |
+| A replay plays back the page the browser recorded | `replays` | A player that never starts, or a recording it cannot rebuild |
+| A recorded session is rebuilt at any moment, back as well as forward | `replays` | A seek back that keeps what came later, or a recorded change the player does not apply |
+| A hostile recording runs nothing, and a broken one still plays | `replays` | A recorded page that can run script in the dashboard, or one bad node blanking the replay |
+| A phone replay plays its videos one after another, and any moment of them | `replays` | A `replay_video` that is not read or served, or a player stuck at the end of a video |
+| The timeline and the activity beside it are the same events | `replays` | A mark that cannot be picked, one that opens a row a filter hides, or a player the keyboard does not reach |
+| The list is sorted by a column and searched by what a replay says | `replays` | A sort or a search the API does not receive, or an address that loses it |
+| A rage click opens an issue that shows what was clicked and plays the session, until the project turns it off | `replays` | A rage click that raises nothing, an issue without its evidence or replay, or a switch that does not reach ingest |
+| An error sent during a replay shows it on the issue, and opens it with the error listed | `replays` | An event whose replay is not read, or a replay without its errors |
 | A release lists the issues first seen in it | `telemetry` | The release page reading another release |
 | A transaction shows its duration and opens its spans | `telemetry` | Samples filtered away |
 | Jobs narrows the performance figures and endpoints, after a reload too | `telemetry` | The kind not sent to one of the two reads |
@@ -68,6 +76,10 @@ watching that test, and only that test, go red.
 | Resolved feedback leaves the inbox | `telemetry` | Feedback muted instead of resolved |
 | A failed check-in through the page's URL marks the monitor failing | `crons` | A failed run reported as OK |
 | A new-issue alert POSTs to its webhook | `alerts` | An alert saved without its channel |
+| Resolving an issue POSTs to the webhook of a `resolved` alert | `alerts` | The alert worker never firing resolutions |
+| An alert made from an uptime monitor's page is saved for outages only, down and back up | `alerts` | The link's filter or triggers lost on the way to the form |
+| An alert with several triggers says its minimum of events is for new issues | `alerts` | The minimum read as a limit on every trigger |
+| An address mixing a metric monitor with triggers saves the triggers alone | `alerts` | The form opening on a trigger it cannot save |
 | **Settings and access** | | |
 | A renamed project is listed by its new name | `settings` | The name never sent |
 | A deleted project is gone and its DSN refuses events | `settings` | A delete that never reaches the server |

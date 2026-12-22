@@ -36,6 +36,9 @@ pub struct Config {
     pub public_url: Option<String>,
     /// Directory where assembled source map files are stored on disk (CAS layout).
     pub sourcemap_storage_path: String,
+    /// `REPLAY_STORAGE_PATH`: one file per session replay, its recording
+    /// segments. State to back up, like the database.
+    pub replay_storage_path: PathBuf,
     /// `RUSTRAK_PLUGINS_DIR`: installed plugin packages, their compiled code
     /// and each plugin's own SQLite file. State to back up, like the database.
     pub plugins_dir: PathBuf,
@@ -61,6 +64,11 @@ pub struct Config {
     /// private addresses. Off, since whoever configures an integration picks
     /// the URL the server calls (#504).
     pub alerts_allow_private_networks: bool,
+    /// `RUSTRAK_UPTIME_ALLOW_PRIVATE_NETWORKS`: uptime checks may reach
+    /// loopback and private addresses. On, since that is where a self-hosted
+    /// install has the services it watches; off for one whose members must
+    /// not make the server call its own network.
+    pub uptime_allow_private_networks: bool,
     /// `RUSTRAK_SCRUB_IP_ADDRESSES`: no project stores the client's IP
     /// address (Sentry's organization-wide "Prevent Storing of IP
     /// Addresses"). Off, each project decides.
@@ -369,6 +377,7 @@ impl Default for Config {
             digest_memory_bytes: 16 * 1024 * 1024,
             public_url: None,
             sourcemap_storage_path: "/data/sourcemaps".to_string(),
+            replay_storage_path: PathBuf::from("/data/replays"),
             plugins_dir: PathBuf::from("./plugin-data"),
             plugin_registry: Some(crate::plugins::registry::OFFICIAL_INDEX.to_string()),
             plugin_registry_keys: crate::plugins::registry::OFFICIAL_KEYS
@@ -390,6 +399,7 @@ impl Default for Config {
             },
             metrics_enabled: false,
             alerts_allow_private_networks: false,
+            uptime_allow_private_networks: true,
             scrub_ip_addresses: false,
             smtp: SmtpSettings::default(),
             n_plus_one: NPlusOneConfig::default(),
@@ -432,6 +442,9 @@ impl Config {
             digest_memory_bytes: defaults.digest_memory_bytes,
             sourcemap_storage_path: env::var("SOURCEMAP_STORAGE_PATH")
                 .unwrap_or(defaults.sourcemap_storage_path),
+            replay_storage_path: non_empty("REPLAY_STORAGE_PATH")
+                .map(PathBuf::from)
+                .unwrap_or(defaults.replay_storage_path),
             plugins_dir: non_empty("RUSTRAK_PLUGINS_DIR")
                 .map(PathBuf::from)
                 .unwrap_or(defaults.plugins_dir),
@@ -479,6 +492,7 @@ impl Config {
                 "RUSTRAK_ALERTS_ALLOW_PRIVATE_NETWORKS",
                 false,
             )?,
+            uptime_allow_private_networks: env_bool("RUSTRAK_UPTIME_ALLOW_PRIVATE_NETWORKS", true)?,
             scrub_ip_addresses: env_bool("RUSTRAK_SCRUB_IP_ADDRESSES", false)?,
             smtp: SmtpSettings::from_env()?,
             n_plus_one: NPlusOneConfig::from_env()?,

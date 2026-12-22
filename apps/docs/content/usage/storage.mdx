@@ -12,7 +12,7 @@ Every error, transaction, log, uptime check, cron check-in, session replay and s
 - **Age of the data**: bytes by how long ago they arrived (under 7 days, 7–14, 14–30, 30–90, 90–180, 180 days to a year, over a year), stacked by kind. What the next cleanup deletes is hatched.
 - **Projects**: what each one holds, largest first, its size per kind, and whether it uses the general retention or its own.
 
-Sizes of errors, transactions, logs and metrics are the length of the payloads Rustrak holds, estimated from a sample of each project's rows and scaled by how many it has, so the page stays fast however much data there is: the newest rows for errors, transactions, logs and metrics, and for spans a random sample of the project's transactions. Source-map sizes are exact, summed from the stored file sizes. Row counts are exact, except spans, which are estimated from that sample. Ages are keyed on **ingestion time** (when Rustrak received the data), not on the client-supplied timestamp, like retention itself. Uptime checks and cron check-ins carry no payload: their size is estimated from their columns, and their age is when the check ran or the check-in arrived (a missed check-in counts from the slot it missed). Session replay sizes are exact, summed from what each stored recording weighs, and a replay's age is when it ended.
+Sizes of errors, transactions, logs and metrics are the length of the payloads Rustrak holds, estimated from a sample of each project's rows and scaled by how many it has, so the page stays fast however much data there is: the newest rows for errors, transactions, logs and metrics, and for spans a random sample of the project's transactions. Session replay and source-map sizes are exact, summed from the stored file sizes. Row counts are exact, except spans, which are estimated from that sample. Ages are keyed on **ingestion time** (when Rustrak received the data), not on the client-supplied timestamp, like retention itself. Uptime checks and cron check-ins carry no payload: their size is estimated from their columns, and their age is when the check ran or the check-in arrived (a missed check-in counts from the slot it missed). A session replay's age counts from its last recorded part.
 
 ## Retention
 
@@ -29,7 +29,7 @@ Both say what the next cleanup would delete with your changes before you save. *
 
 What a cleanup does:
 
-- Deletes **events**, **transactions** (their **spans** go with them), **logs**, **metrics**, **uptime checks**, **cron check-ins** and **session replays** (with their recordings, by when they ended) older than each project's period for that kind. Two kinds of cron check-in stay whatever their age: a run still in progress, and the newest 720 of each monitor environment, the most a failure threshold can count.
+- Deletes **events**, **transactions** (their **spans** go with them), **logs**, **metrics**, **uptime checks**, **cron check-ins** and **session replays** older than each project's period for that kind. A replay's recording files go in an hourly sweep, up to about two hours after the cleanup reports it done. Two kinds of cron check-in stay whatever their age: a run still in progress, and the newest 720 of each monitor environment, the most a failure threshold can count.
 - Deletes the **source maps and debug files** not uploaded or used within each project's period for them. Events already stored keep their symbolicated stack traces: Rustrak symbolicates when an event arrives, not when you read it.
 - Removes any **issue** left with zero events, and keeps the event counts on projects and issues in sync.
 - Deletes the **source maps no upload references** any more: the ones the step above left unused, and the ones a deleted project left behind. Referenced files are never touched.
@@ -84,7 +84,7 @@ curl -H "Authorization: Bearer YOUR_TOKEN" \
 curl -X POST -H "Authorization: Bearer YOUR_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"defaults": {"events_days": 90, "transactions_days": 30, "logs_days": 14, "metrics_days": 30, "uptime_days": 30, "crons_days": 90, "replays_days": 30, "debug_files_days": 90},
-       "overrides": [{"project_id": 1, "events_days": 365, "transactions_days": null, "logs_days": 7, "metrics_days": null, "uptime_days": 30, "crons_days": 90}],
+       "overrides": [{"project_id": 1, "events_days": 365, "transactions_days": null, "logs_days": 7, "metrics_days": null, "uptime_days": 30, "crons_days": 90, "replays_days": 7}],
        "frequency": "daily", "hour": 3, "weekday": 0}' \
   http://localhost:8080/api/storage/retention/preview
 curl -X PUT -H "Authorization: Bearer YOUR_TOKEN" \
@@ -103,7 +103,7 @@ curl -X POST -H "Authorization: Bearer YOUR_TOKEN" \
 The preview returns the counts a cleanup would remove:
 
 ```json
-{ "events": 1240, "transactions": 80000, "spans": 1200000, "logs": 5000, "metrics": 90000, "uptime_checks": 86400, "cron_checkins": 720, "replays": 12, "issues_removed": 37 }
+{ "events": 1240, "transactions": 80000, "spans": 1200000, "logs": 5000, "metrics": 90000, "uptime_checks": 86400, "cron_checkins": 720, "replays": 310, "issues_removed": 37 }
 ```
 
 Starting a cleanup and asking for its status both return the job. `state` is `idle` (none since the server started), `running`, `completed` or `failed`, and `removed` has the same shape as the preview: the rows deleted so far while it runs, the total once it has finished.
@@ -111,7 +111,7 @@ Starting a cleanup and asking for its status both return the job. `state` is `id
 ```json
 {
   "state": "completed",
-  "removed": { "events": 1240, "transactions": 80000, "spans": 1200000, "logs": 5000, "metrics": 90000, "uptime_checks": 86400, "cron_checkins": 720, "replays": 12, "issues_removed": 37 },
+  "removed": { "events": 1240, "transactions": 80000, "spans": 1200000, "logs": 5000, "metrics": 90000, "uptime_checks": 86400, "cron_checkins": 720, "replays": 310, "issues_removed": 37 },
   "started_at": "2026-10-07T10:00:00Z",
   "finished_at": "2026-10-07T10:04:12Z",
   "error": null

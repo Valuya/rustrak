@@ -34,7 +34,7 @@ pub struct UpdateRetentionArgs {
 #[tool_router(router = storage_tools, vis = "pub(super)")]
 impl RustrakMcp {
     #[tool(
-        description = "Get the instance-wide Rustrak storage summary (needs storage:read): total database size, row counts for events, transactions, spans, logs, metrics, uptime checks, cron check-ins and session replays, and the exact source-map weight. Use this to see what is consuming storage before cleaning up.",
+        description = "Get the instance-wide Rustrak storage summary (needs storage:read): total database size, row counts for events, transactions, spans, logs, metrics, uptime checks and cron check-ins, and the exact source-map weight. Use this to see what is consuming storage before cleaning up.",
         annotations(read_only_hint = true)
     )]
     async fn get_storage_summary(&self, Parameters(_): Parameters<NoArgs>) -> CallToolResult {

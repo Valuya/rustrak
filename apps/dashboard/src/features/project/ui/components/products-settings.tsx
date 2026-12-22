@@ -38,11 +38,11 @@ const ICONS: Record<Product, IconComponent> = {
   issues: IssuesIcon,
   feedback: FeedbackIcon,
   releases: ReleasesIcon,
-  replays: ReplaysIcon,
   performance: PerformanceIcon,
   logs: LogsIcon,
   metrics: MetricsIcon,
   crons: CronsIcon,
+  replays: ReplaysIcon,
   agents: AgentsIcon,
 };
 

@@ -5,6 +5,7 @@ import {
   ArrowLeftRight,
   ArrowRight,
   ArrowUpRight,
+  Back10,
   Bell,
   Bookmark,
   BookOpen,
@@ -37,6 +38,7 @@ import {
   Eye,
   EyeOff,
   Folder,
+  Forward10,
   Gauge,
   GitBranch,
   GitCommitHorizontal,
@@ -56,15 +58,19 @@ import {
   LoaderCircle,
   LogOut,
   Mail,
+  Maximize,
   Menu,
   MessageSquare,
+  Minimize,
   Minus,
+  MonitorPlay,
   MousePointerClick,
   Navigation,
   Palette,
   PanelLeft,
   PanelRight,
   Paperclip,
+  Pause,
   Pencil,
   Play,
   Plug,
@@ -87,7 +93,6 @@ import {
   Unlink,
   User,
   Users,
-  VideoReplay,
   VolumeX,
   Webhook,
   Wrench,
@@ -121,14 +126,20 @@ export const CardsViewIcon = fromHugeicons('CardsViewIcon', LayoutGrid);
 export const ListViewIcon = fromHugeicons('ListViewIcon', LayoutList);
 export const IssuesIcon = fromHugeicons('IssuesIcon', CircleAlert);
 export const ReleasesIcon = fromHugeicons('ReleasesIcon', Rocket);
-/** Session Replay: a recorded visit, played back. */
-export const ReplaysIcon = fromHugeicons('ReplaysIcon', VideoReplay);
 export const PerformanceIcon = fromHugeicons('PerformanceIcon', Zap);
 export const AgentsIcon = fromHugeicons('AgentsIcon', Bot);
 export const WebVitalsIcon = fromHugeicons('WebVitalsIcon', Gauge);
 export const LogsIcon = fromHugeicons('LogsIcon', ScrollText);
 export const MetricsIcon = fromHugeicons('MetricsIcon', ChartLine);
 export const CronsIcon = fromHugeicons('CronsIcon', CalendarClock);
+export const ReplaysIcon = fromHugeicons('ReplaysIcon', MonitorPlay);
+export const PlayIcon = fromHugeicons('PlayIcon', Play);
+export const PauseIcon = fromHugeicons('PauseIcon', Pause);
+export const FullscreenIcon = fromHugeicons('FullscreenIcon', Maximize);
+export const ExitFullscreenIcon = fromHugeicons('ExitFullscreenIcon', Minimize);
+/** Ten seconds back, and ten on, in a player. */
+export const Back10Icon = fromHugeicons('Back10Icon', Back10);
+export const Forward10Icon = fromHugeicons('Forward10Icon', Forward10);
 export const FeedbackIcon = fromHugeicons('FeedbackIcon', MessageSquare);
 export const SettingsIcon = fromHugeicons('SettingsIcon', Settings);
 export const DocsIcon = fromHugeicons('DocsIcon', BookOpen);
@@ -275,7 +286,6 @@ export const icons = {
   selected: SelectedIcon,
   issues: IssuesIcon,
   releases: ReleasesIcon,
-  replays: ReplaysIcon,
   performance: PerformanceIcon,
   agents: AgentsIcon,
   logs: LogsIcon,

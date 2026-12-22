@@ -5,6 +5,7 @@ compile_error!("Features \"postgres\" and \"sqlite\" are mutually exclusive. Ena
 compile_error!("Either feature \"postgres\" or \"sqlite\" must be enabled.");
 
 pub mod dialect;
+pub mod legacy_replays;
 pub mod maintenance;
 pub mod payload;
 

@@ -154,6 +154,9 @@ impl IssueUnmergeService {
             Some(latest.level.as_str()).filter(|level| !level.is_empty()),
             Some(latest.platform.as_str()).filter(|platform| !platform.is_empty()),
             (&source.issue_category, &source.issue_type),
+            // What the digest would start it at: its type's, else the
+            // level's. Not the source's, which someone may have changed.
+            crate::digest::occurrence::Kind::of_type(&source.issue_type).map(|kind| kind.priority),
         )
         .await?;
         let moved_count = i32::try_from(count).unwrap_or(i32::MAX);
@@ -353,6 +356,16 @@ async fn move_events(
     sqlx::query(
         "UPDATE user_reports SET issue_id = $1 WHERE issue_id = $2 \
          AND event_id IN (SELECT event_id FROM events WHERE issue_id = $1)",
+    )
+    .bind(destination)
+    .bind(source)
+    .execute(&mut *connection)
+    .await?;
+    // Each replay error follows its event; it has no foreign key to the
+    // issue to do it for it.
+    sqlx::query(
+        "UPDATE replay_errors SET issue_id = $1 WHERE issue_id = $2 \
+         AND event_id IN (SELECT id FROM events WHERE issue_id = $1)",
     )
     .bind(destination)
     .bind(source)

@@ -1,403 +1,491 @@
-//! Where a replay's recordings are kept, and the only code that reads or
-//! writes their bytes.
-//!
-//! Today they are rows of `replay_segments`, as `event_attachments` keeps its
-//! files: a replay's metadata and its bytes go in one transaction, so a
-//! deleted or expired replay can never leave an orphaned recording behind.
-//! When a file store lands (#94), it replaces [`put`], [`open`] and the
-//! cascade in [`super::ReplayService::delete`]; the codec below and every
-//! caller stay as they are.
-//!
-//! A stored recording is [`db::payload`](crate::db::payload)'s format: one
-//! byte, then a zstd frame of the rrweb JSON. Frames are written as a
-//! stream, so they do not record their size, and are read as one.
+//! The recordings on disk.
 
-use std::io::{self, BufReader, Read, Write};
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+use std::fs::File;
+use std::io::{BufReader, Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use bytes::Bytes;
+use futures_util::stream::{Stream, try_unfold};
 use uuid::Uuid;
 
-use crate::db::DbPool;
-use crate::error::{AppError, AppResult};
-use crate::ingest::pii::Rules;
+/// The recordings, one file per replay under `base`:
+/// `{base}/{project_id}/{replay_id}`, a sequence of records. A record is the
+/// number of segments it holds (u16), their ids (u16 each), the length of its
+/// frame (u32) and a zstd frame; integers are little endian. The frame holds,
+/// for each segment in turn, the length of its rrweb JSON (u32) and the JSON,
+/// in the order of their ids.
+///
+/// A segment arrives as a record of its own. Once the replay is over,
+/// [`ReplayStore::compact`] rewrites the file as one record: rrweb repeats
+/// the page's full snapshot on every load, which a frame per segment cannot
+/// share and one frame with a long window does (measured on real replays:
+/// 26% of the SDK's zlib bytes, against 78% a frame per segment).
+///
+/// A mobile replay has a directory beside its file, `{replay_id}.videos`,
+/// with the MP4 of each segment, named by its id. They are compressed
+/// already: kept as they came, and served straight from the disk.
+#[derive(Clone)]
+pub struct ReplayStore {
+    base: PathBuf,
+    /// Appends and compactions of one replay take turns.
+    locks: Arc<[Mutex<()>; STRIPES]>,
+    /// See [`ReplayStore::turn`].
+    turns: Arc<[tokio::sync::Mutex<()>; STRIPES]>,
+    /// See [`ReplayStore::segment_slot`].
+    slots: Arc<tokio::sync::Semaphore>,
+}
 
-/// The largest recording kept once inflated: Relay's
-/// `max_replay_uncompressed_size`.
-pub const MAX_INFLATED: u64 = 100 * 1024 * 1024;
+const STRIPES: usize = 64;
 
-/// `db::payload`'s format byte for a zstd frame without a dictionary.
-const ZSTD: u8 = 2;
+/// Segments inflated at once. Each can take 100 MB, whatever its size in the
+/// envelope, and one at a time already stores over a thousand a second: a
+/// second one costs its memory again for speed nobody needs.
+pub const SEGMENTS_IN_MEMORY: usize = 1;
+
+fn stripe(replay_id: Uuid) -> usize {
+    (replay_id.as_u128() % STRIPES as u128) as usize
+}
+
+const VIDEOS: &str = ".videos";
+
+/// The directory of the videos of the replay whose file is `path`.
+fn videos_dir(path: &Path) -> PathBuf {
+    let mut dir = path.as_os_str().to_owned();
+    dir.push(VIDEOS);
+    dir.into()
+}
 
 const LEVEL: i32 = 3;
 
-/// A `replay_recording` item ready to store.
-#[derive(Debug)]
-pub struct Transcoded {
-    /// The `segment_id` of the recording's own header.
-    pub segment_id: u16,
-    /// The rrweb JSON's size.
-    pub raw_size: u64,
-    /// What is stored.
-    pub data: Vec<u8>,
+/// The compacted frame's window: what compressing and reading it hold in
+/// memory. 16 MiB kept 26% of the zlib bytes where 128 MiB kept 20%.
+const WINDOW_LOG: u32 = 24;
+
+/// One record's place in a file.
+struct Record {
+    ids: Vec<u16>,
+    frame: std::ops::Range<u64>,
 }
 
-/// Reads a `replay_recording` payload: a `{"segment_id":N}` line, then the
-/// rrweb events, a JSON array, zlib-compressed or plain when it starts with
-/// `[` (Relay's `transcode_replay`; gzip is accepted too). The array is
-/// checked to be JSON and re-encoded as zstd while it is inflated, so
-/// neither copy is ever whole in memory. With `scrub`, it is re-encoded
-/// value by value through [`super::scrub`] on the way: the stored JSON is
-/// the scrubbed one, written compactly.
-///
-/// Blocking: call it off the async runtime.
-pub fn transcode(payload: &[u8], scrub: Option<Rules>) -> AppResult<Transcoded> {
-    let invalid = |m: String| AppError::Validation(format!("replay_recording: {m}"));
-    let newline = payload
-        .iter()
-        .position(|&b| b == b'\n')
-        .ok_or_else(|| invalid("no header line".into()))?;
-    #[derive(serde::Deserialize)]
-    struct Header {
-        segment_id: Option<u64>,
+impl ReplayStore {
+    pub fn new(base: impl AsRef<Path>) -> Self {
+        Self {
+            base: base.as_ref().to_path_buf(),
+            locks: Arc::new(std::array::from_fn(|_| Mutex::new(()))),
+            turns: Arc::new(std::array::from_fn(|_| tokio::sync::Mutex::new(()))),
+            slots: Arc::new(tokio::sync::Semaphore::new(SEGMENTS_IN_MEMORY)),
+        }
     }
-    let header: Header = serde_json::from_slice(&payload[..newline])
-        .map_err(|e| invalid(format!("invalid header: {e}")))?;
-    let segment_id = header
-        .segment_id
-        .and_then(|s| u16::try_from(s).ok())
-        .ok_or_else(|| invalid("segment_id must fit in 16 bits".into()))?;
-    let body = &payload[newline + 1..];
 
-    let inflated: Box<dyn Read + '_> = match body.first() {
-        Some(b'[') => Box::new(body),
-        Some(0x1f) => Box::new(flate2::read::MultiGzDecoder::new(body)),
-        Some(_) => Box::new(flate2::read::ZlibDecoder::new(body)),
-        None => return Err(invalid("empty recording".into())),
-    };
-    // One byte past the limit says it was over.
-    let mut limited = inflated.take(MAX_INFLATED + 1);
+    /// Held while a segment is inflated and written, [`SEGMENTS_IN_MEMORY`]
+    /// at a time. `None` never happens: the semaphore is never closed.
+    pub async fn segment_slot(&self) -> Option<tokio::sync::SemaphorePermit<'_>> {
+        self.slots.acquire().await.ok()
+    }
 
-    let mut out = Vec::with_capacity(body.len() / 2 + 64);
-    out.push(ZSTD);
-    let mut encoder = zstd::stream::write::Encoder::new(out, LEVEL)
-        .map_err(|e| AppError::Internal(format!("zstd: {e}")))?;
-    let (checked, read, written) = match scrub {
-        None => {
-            let mut tee = Tee {
-                inner: &mut limited,
-                copy: &mut encoder,
-                count: 0,
+    /// Held from a segment's append to its row, and while a replay is deleted:
+    /// its row and its file change together.
+    pub(super) async fn turn(&self, replay_id: Uuid) -> tokio::sync::MutexGuard<'_, ()> {
+        self.turns[stripe(replay_id)].lock().await
+    }
+
+    fn path(&self, project_id: i32, replay_id: Uuid) -> PathBuf {
+        self.base
+            .join(project_id.to_string())
+            .join(replay_id.simple().to_string())
+    }
+
+    /// Where the video of a segment is.
+    pub fn video(&self, project_id: i32, replay_id: Uuid, segment_id: u16) -> PathBuf {
+        videos_dir(&self.path(project_id, replay_id)).join(segment_id.to_string())
+    }
+
+    /// Runs `f` on the replay's file, its turn taken, off the async runtime.
+    async fn with_file<T: Send + 'static>(
+        &self,
+        project_id: i32,
+        replay_id: Uuid,
+        f: impl FnOnce(&Path) -> std::io::Result<T> + Send + 'static,
+    ) -> std::io::Result<T> {
+        let path = self.path(project_id, replay_id);
+        let locks = Arc::clone(&self.locks);
+        tokio::task::spawn_blocking(move || {
+            let _turn = locks[stripe(replay_id)]
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            f(&path)
+        })
+        .await
+        .map_err(std::io::Error::other)?
+    }
+
+    /// Adds a segment at the end of its replay's file, in one write, its
+    /// video first. False, with nothing written, when the file already holds
+    /// that segment.
+    pub async fn append(
+        &self,
+        project_id: i32,
+        replay_id: Uuid,
+        segment_id: u16,
+        json: Vec<u8>,
+        video: Option<Bytes>,
+    ) -> std::io::Result<bool> {
+        self.with_file(project_id, replay_id, move |path| {
+            if let Some(dir) = path.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
+            let mut file = File::options()
+                .create(true)
+                .read(true)
+                .append(true)
+                .open(path)?;
+            let (records, valid) = records(&file)?;
+            if records.iter().any(|r| r.ids.contains(&segment_id)) {
+                return Ok(false);
+            }
+            let len = u32::try_from(json.len()).map_err(std::io::Error::other)?;
+            let mut content = Vec::with_capacity(4 + json.len());
+            content.extend_from_slice(&len.to_le_bytes());
+            content.extend_from_slice(&json);
+            let frame = zstd::bulk::compress(&content, LEVEL)?;
+            let mut record = Vec::with_capacity(8 + frame.len());
+            record.extend_from_slice(&1u16.to_le_bytes());
+            record.extend_from_slice(&segment_id.to_le_bytes());
+            record.extend_from_slice(&frame_len(frame.len())?.to_le_bytes());
+            record.extend_from_slice(&frame);
+            if let Some(video) = video {
+                // Before the record that says there is one: what a crash
+                // leaves between them is written over by the SDK's retry.
+                let dir = videos_dir(path);
+                std::fs::create_dir_all(&dir)?;
+                let mut file = File::create(dir.join(segment_id.to_string()))?;
+                file.write_all(&video)?;
+                file.sync_data()?;
+            }
+            if valid < file.metadata()?.len() {
+                // What a crash left of an append: written over.
+                file.set_len(valid)?;
+            }
+            file.write_all(&record)?;
+            file.sync_data()?;
+            Ok(true)
+        })
+        .await
+    }
+
+    /// The projects that have a directory.
+    pub async fn projects(&self) -> std::io::Result<Vec<i32>> {
+        let base = self.base.clone();
+        tokio::task::spawn_blocking(move || match std::fs::read_dir(base) {
+            Ok(dirs) => Ok(dirs
+                .filter_map(|d| d.ok()?.file_name().to_str()?.parse().ok())
+                .collect()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(e) => Err(e),
+        })
+        .await
+        .map_err(std::io::Error::other)?
+    }
+
+    /// The replays a project has a file or videos for, with when each last
+    /// changed.
+    pub async fn replays(
+        &self,
+        project_id: i32,
+    ) -> std::io::Result<Vec<(Uuid, std::time::SystemTime)>> {
+        let dir = self.base.join(project_id.to_string());
+        tokio::task::spawn_blocking(move || {
+            let mut out = HashMap::new();
+            for entry in std::fs::read_dir(dir)? {
+                let entry = entry?;
+                let Some(id) = entry
+                    .file_name()
+                    .to_str()
+                    .and_then(|n| Uuid::try_parse(n.strip_suffix(VIDEOS).unwrap_or(n)).ok())
+                else {
+                    continue;
+                };
+                let modified = entry.metadata()?.modified()?;
+                let last = out.entry(id).or_insert(modified);
+                *last = modified.max(*last);
+            }
+            Ok(out.into_iter().collect())
+        })
+        .await
+        .map_err(std::io::Error::other)?
+    }
+
+    /// Deletes a replay's file and its videos.
+    pub async fn remove(&self, project_id: i32, replay_id: Uuid) -> std::io::Result<()> {
+        self.with_file(project_id, replay_id, |path| {
+            for removed in [
+                std::fs::remove_dir_all(videos_dir(path)),
+                std::fs::remove_file(path),
+            ] {
+                match removed {
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+                    _ => {}
+                }
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// The bytes the replay's file and its videos take.
+    pub async fn size(&self, project_id: i32, replay_id: Uuid) -> std::io::Result<u64> {
+        let path = self.path(project_id, replay_id);
+        tokio::task::spawn_blocking(move || {
+            let mut size = std::fs::metadata(&path)?.len();
+            match std::fs::read_dir(videos_dir(&path)) {
+                Ok(videos) => {
+                    for video in videos {
+                        size += video?.metadata()?.len();
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
+            Ok(size)
+        })
+        .await
+        .map_err(std::io::Error::other)?
+    }
+
+    /// Rewrites the replay's file as one record, its frames' contents in one
+    /// long-window frame. Streams: memory holds the windows, never the
+    /// replay, nor its file. A file that is one record already is left as it is.
+    pub async fn compact(&self, project_id: i32, replay_id: Uuid) -> std::io::Result<()> {
+        self.with_file(project_id, replay_id, |path| {
+            let recorded = File::open(path)?;
+            let (records, _) = records(&recorded)?;
+            if records.len() < 2 {
+                return Ok(());
+            }
+            let mut ids: Vec<u16> = records.iter().flat_map(|r| r.ids.iter().copied()).collect();
+            ids.sort_unstable();
+            let dir = path.parent().unwrap_or(Path::new("."));
+            let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+            let file = tmp.as_file_mut();
+            file.write_all(
+                &u16::try_from(ids.len())
+                    .map_err(std::io::Error::other)?
+                    .to_le_bytes(),
+            )?;
+            for id in &ids {
+                file.write_all(&id.to_le_bytes())?;
+            }
+            let len_at = file.stream_position()?;
+            file.write_all(&0u32.to_le_bytes())?;
+            let mut encoder = zstd::stream::Encoder::new(&mut *file, LEVEL)?;
+            encoder.long_distance_matching(true)?;
+            encoder.window_log(WINDOW_LOG)?;
+            let mut segments = Segments::new(recorded, records);
+            while let Some((len, mut json)) = segments.next()? {
+                encoder.write_all(&len.to_le_bytes())?;
+                std::io::copy(&mut json, &mut encoder)?;
+            }
+            encoder.finish()?;
+            let end = file.stream_position()?;
+            let len = frame_len((end - len_at - 4) as usize)?;
+            file.seek(SeekFrom::Start(len_at))?;
+            file.write_all(&len.to_le_bytes())?;
+            file.sync_data()?;
+            tmp.persist(path).map_err(|e| e.error)?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// The rrweb JSON of each segment, in segment order.
+    pub async fn segments(
+        &self,
+        project_id: i32,
+        replay_id: Uuid,
+    ) -> std::io::Result<Vec<Vec<u8>>> {
+        let path = self.path(project_id, replay_id);
+        tokio::task::spawn_blocking(move || {
+            let mut stored = Segments::open(&path)?;
+            let mut segments = Vec::new();
+            while let Some((len, mut json)) = stored.next()? {
+                let mut segment = Vec::with_capacity(len as usize);
+                json.read_to_end(&mut segment)?;
+                segments.push(segment);
+            }
+            Ok(segments)
+        })
+        .await
+        .map_err(std::io::Error::other)?
+    }
+
+    /// The recording as the API sends it, `[segment,segment,...]`, a chunk
+    /// per segment, decompressed when it is asked for: memory holds the zstd
+    /// windows and a segment, never the whole recording (a 1 h replay is tens
+    /// of MB of JSON), and one nobody goes on reading holds no thread.
+    /// `NotFound` before any chunk when the replay has no file.
+    pub async fn recording(
+        &self,
+        project_id: i32,
+        replay_id: Uuid,
+    ) -> std::io::Result<impl Stream<Item = std::io::Result<Bytes>> + use<>> {
+        // What the file holds now, whatever happens to it while it is sent:
+        // an append only adds to it, and a compaction or a deletion leaves
+        // the open one as it is.
+        let segments = self
+            .with_file(project_id, replay_id, Segments::open)
+            .await?;
+        let start = (Some(segments), b'[');
+        Ok(try_unfold(start, |(segments, before)| async move {
+            let Some(mut segments) = segments else {
+                return Ok(None);
             };
-            let checked = {
-                let reader = BufReader::with_capacity(64 * 1024, &mut tee);
-                let mut json = serde_json::Deserializer::from_reader(reader);
-                let array =
-                    <Vec<serde::de::IgnoredAny> as serde::Deserialize>::deserialize(&mut json);
-                array.and_then(|_| json.end())
-            };
-            (checked, tee.count, tee.count)
+            tokio::task::spawn_blocking(move || {
+                let mut chunk = vec![before];
+                let more = match segments.next()? {
+                    Some((len, mut json)) => {
+                        chunk.reserve_exact(len as usize);
+                        json.read_to_end(&mut chunk)?;
+                        true
+                    }
+                    None => {
+                        // With no segment at all, `[` is yet to be sent.
+                        chunk.retain(|&b| b == b'[');
+                        chunk.push(b']');
+                        false
+                    }
+                };
+                let rest = more.then_some(segments);
+                Ok(Some((Bytes::from(chunk), (rest, b','))))
+            })
+            .await
+            .map_err(std::io::Error::other)?
+        }))
+    }
+}
+
+fn frame_len(len: usize) -> std::io::Result<u32> {
+    u32::try_from(len).map_err(std::io::Error::other)
+}
+
+/// The whole records of a replay file, and the length they take: anything
+/// past it is a torn append. Reads their headers only, not the frames.
+fn records(mut file: &File) -> std::io::Result<(Vec<Record>, u64)> {
+    let end = file.seek(SeekFrom::End(0))?;
+    let mut records = Vec::new();
+    let mut at = 0;
+    // `end` is checked before each read: what does not fit is torn.
+    while at + 2 <= end {
+        file.seek(SeekFrom::Start(at))?;
+        let mut count = [0; 2];
+        file.read_exact(&mut count)?;
+        let mut header = vec![0; 2 * usize::from(u16::from_le_bytes(count)) + 4];
+        let frame_at = at + 2 + header.len() as u64;
+        if frame_at > end {
+            break;
         }
-        Some(rules) => {
-            let mut counted = Counted {
-                inner: &mut limited,
-                count: 0,
-            };
-            let mut written = Counted {
-                inner: &mut encoder,
-                count: 0,
-            };
-            let checked = {
-                let reader = BufReader::with_capacity(64 * 1024, &mut counted);
-                let mut json = serde_json::Deserializer::from_reader(reader);
-                let mut out = io::BufWriter::with_capacity(64 * 1024, &mut written);
-                let array = super::scrub::transcode_array(&mut json, &mut out, rules)
-                    .and_then(|()| json.end());
-                array.and_then(|()| out.flush().map_err(serde_json::Error::io))
-            };
-            (checked, counted.count, written.count)
+        file.read_exact(&mut header)?;
+        let (ids, len) = header.split_at(header.len() - 4);
+        let frame_end = frame_at + u64::from(u32::from_le_bytes([len[0], len[1], len[2], len[3]]));
+        if frame_end > end {
+            break;
         }
-    };
-    let raw_size = read;
-    if raw_size > MAX_INFLATED {
-        return Err(invalid(format!(
-            "more than {MAX_INFLATED} bytes once inflated"
-        )));
+        records.push(Record {
+            ids: ids
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|id| u16::from_le_bytes(*id))
+                .collect(),
+            frame: frame_at..frame_end,
+        });
+        at = frame_end;
     }
-    checked.map_err(|e| match e.io_error_kind() {
-        Some(_) => invalid(format!("cannot inflate: {e}")),
-        None => invalid(format!("not a JSON array of events: {e}")),
-    })?;
-    let data = encoder
-        .finish()
-        .map_err(|e| AppError::Internal(format!("zstd: {e}")))?;
-    Ok(Transcoded {
-        segment_id,
-        raw_size: written,
-        data,
-    })
+    Ok((records, at))
 }
 
-/// A reader or writer that counts the bytes through it.
-struct Counted<'a, T> {
-    inner: &'a mut T,
-    count: u64,
+/// What is left to read of a record's frame. Several read one file by turns.
+struct Frame {
+    file: Arc<File>,
+    left: std::ops::Range<u64>,
 }
 
-impl<R: Read> Read for Counted<'_, R> {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let n = self.inner.read(buf)?;
-        self.count += n as u64;
-        Ok(n)
+impl Read for Frame {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let left = usize::try_from(self.left.end - self.left.start).unwrap_or(usize::MAX);
+        let len = buf.len().min(left);
+        let mut file = &*self.file;
+        file.seek(SeekFrom::Start(self.left.start))?;
+        let read = file.read(&mut buf[..len])?;
+        self.left.start += read as u64;
+        Ok(read)
     }
 }
 
-impl<W: Write> Write for Counted<'_, W> {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let n = self.inner.write(buf)?;
-        self.count += n as u64;
-        Ok(n)
-    }
+type Decoder = zstd::stream::Decoder<'static, BufReader<Frame>>;
 
-    fn flush(&mut self) -> io::Result<()> {
-        self.inner.flush()
-    }
+/// The segments of a replay file, in segment order. They are stored in the
+/// order they arrived, which is that order unless the SDK retried one: a
+/// record is opened when its first segment is due and closed after its last,
+/// so memory holds a window for each compacted record, whatever the order.
+struct Segments {
+    file: Arc<File>,
+    records: Vec<Record>,
+    /// Each segment's number and the record it is in, the next one last.
+    due: Vec<(u16, usize)>,
+    open: HashMap<usize, Decoder>,
+    /// The record whose last segment was given last, to be closed.
+    done: Option<usize>,
 }
 
-/// A reader that copies what it reads into `copy`, counting it.
-struct Tee<'a, R, W> {
-    inner: &'a mut R,
-    copy: &'a mut W,
-    count: u64,
-}
-
-impl<R: Read, W: Write> Read for Tee<'_, R, W> {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let n = self.inner.read(buf)?;
-        self.count += n as u64;
-        // Past the limit nothing is kept: the item is refused anyway.
-        if self.count <= MAX_INFLATED {
-            self.copy.write_all(&buf[..n])?;
-        }
-        Ok(n)
-    }
-}
-
-/// What a segment takes as stored: its recording and its video.
-pub fn stored_size(recording: &Transcoded, video: Option<&[u8]>) -> i64 {
-    (recording.data.len() + video.map_or(0, <[u8]>::len)) as i64
-}
-
-/// A mobile segment's video, as it was sent (mp4).
-pub async fn open_video(
-    pool: &DbPool,
-    project_id: i32,
-    replay_id: Uuid,
-    segment_id: i32,
-) -> AppResult<Bytes> {
-    let video: Option<Option<Vec<u8>>> = sqlx::query_scalar(
-        "SELECT s.video FROM replay_segments s JOIN replays r ON r.id = s.replay_id \
-         WHERE r.project_id = $1 AND s.replay_id = $2 AND s.segment_id = $3",
-    )
-    .bind(project_id)
-    .bind(replay_id)
-    .bind(segment_id)
-    .persistent(false)
-    .fetch_optional(pool)
-    .await?;
-    video.flatten().map(Bytes::from).ok_or_else(|| {
-        AppError::NotFound(format!(
-            "Segment {segment_id} of replay {replay_id} has no video"
-        ))
-    })
-}
-
-/// A stored recording's rrweb JSON, as a reader. The frame is the stored
-/// bytes after their format byte.
-pub fn decoder(stored: &[u8]) -> AppResult<impl Read + '_> {
-    match stored.split_first() {
-        Some((&ZSTD, frame)) => zstd::stream::read::Decoder::with_buffer(frame)
-            .map(|d| d.take(MAX_INFLATED))
-            .map_err(|e| AppError::Internal(format!("zstd: {e}"))),
-        _ => Err(AppError::Internal(
-            "unknown replay recording format".to_string(),
-        )),
-    }
-}
-
-/// The zstd frame of a stored recording, for a client that takes
-/// `Content-Encoding: zstd` as it is.
-pub fn zstd_frame(stored: &Bytes) -> Option<Bytes> {
-    (stored.first() == Some(&ZSTD)).then(|| stored.slice(1..))
-}
-
-/// Stores one segment's recording; `false` when that segment was already
-/// stored (a resent envelope), which keeps what was there.
-pub async fn put(
-    conn: &mut <crate::db::Db as sqlx::Database>::Connection,
-    replay_id: Uuid,
-    segment_id: u16,
-    timestamp: chrono::DateTime<chrono::Utc>,
-    recording: &Transcoded,
-    video: Option<&[u8]>,
-) -> AppResult<bool> {
-    let inserted = sqlx::query(
-        "INSERT INTO replay_segments \
-         (replay_id, segment_id, timestamp, raw_size, size, data, video, video_size) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (replay_id, segment_id) DO NOTHING",
-    )
-    .bind(replay_id)
-    .bind(i32::from(segment_id))
-    .bind(timestamp)
-    .bind(i64::try_from(recording.raw_size).unwrap_or(i64::MAX))
-    .bind(stored_size(recording, video))
-    .bind(&recording.data)
-    .bind(video)
-    .bind(video.map(|v| v.len() as i64))
-    // A cached statement would keep the last recording bound to it.
-    .persistent(false)
-    .execute(&mut *conn)
-    .await?
-    .rows_affected();
-    Ok(inserted > 0)
-}
-
-/// One of a project's recordings, as stored.
-pub async fn open(
-    pool: &DbPool,
-    project_id: i32,
-    replay_id: Uuid,
-    segment_id: i32,
-) -> AppResult<Bytes> {
-    let data: Option<Vec<u8>> = sqlx::query_scalar(
-        "SELECT s.data FROM replay_segments s JOIN replays r ON r.id = s.replay_id \
-         WHERE r.project_id = $1 AND s.replay_id = $2 AND s.segment_id = $3",
-    )
-    .bind(project_id)
-    .bind(replay_id)
-    .bind(segment_id)
-    .persistent(false)
-    .fetch_optional(pool)
-    .await?;
-    data.map(Bytes::from).ok_or_else(|| {
-        AppError::NotFound(format!(
-            "Segment {segment_id} of replay {replay_id} not found"
-        ))
-    })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use flate2::{Compression, write::ZlibEncoder};
-
-    fn recording(segment_id: u64, body: &[u8], zlib: bool) -> Vec<u8> {
-        let mut out = format!("{{\"segment_id\":{segment_id}}}\n").into_bytes();
-        if zlib {
-            let mut z = ZlibEncoder::new(Vec::new(), Compression::default());
-            z.write_all(body).unwrap();
-            out.extend(z.finish().unwrap());
-        } else {
-            out.extend_from_slice(body);
-        }
-        out
+impl Segments {
+    fn open(path: &Path) -> std::io::Result<Self> {
+        let file = File::open(path)?;
+        let (records, _) = records(&file)?;
+        Ok(Self::new(file, records))
     }
 
-    fn read_back(stored: &[u8]) -> Vec<u8> {
-        let mut out = Vec::new();
-        decoder(stored).unwrap().read_to_end(&mut out).unwrap();
-        out
-    }
-
-    const EVENTS: &[u8] = br#"[{"type":4,"data":{"href":"https://a.test/","width":800,"height":600},"timestamp":1710861499287},{"type":2,"data":{"node":{"type":0,"childNodes":[]}},"timestamp":1710861499290}]"#;
-
-    #[test]
-    fn a_zlib_recording_round_trips() {
-        let t = transcode(&recording(3, EVENTS, true), None).unwrap();
-        assert_eq!(t.segment_id, 3);
-        assert_eq!(t.raw_size, EVENTS.len() as u64);
-        assert_eq!(t.data[0], ZSTD);
-        assert_eq!(read_back(&t.data), EVENTS);
-    }
-
-    #[test]
-    fn a_plain_recording_round_trips() {
-        let t = transcode(&recording(0, EVENTS, false), None).unwrap();
-        assert_eq!(read_back(&t.data), EVENTS);
-    }
-
-    #[test]
-    fn a_gzip_recording_round_trips() {
-        let mut gz = flate2::write::GzEncoder::new(Vec::new(), Compression::default());
-        gz.write_all(EVENTS).unwrap();
-        let mut payload = b"{\"segment_id\":1}\n".to_vec();
-        payload.extend(gz.finish().unwrap());
-        assert_eq!(read_back(&transcode(&payload, None).unwrap().data), EVENTS);
-    }
-
-    #[test]
-    fn the_served_frame_is_plain_zstd() {
-        let t = transcode(&recording(0, EVENTS, true), None).unwrap();
-        let frame = zstd_frame(&Bytes::from(t.data)).unwrap();
-        assert_eq!(zstd::decode_all(&frame[..]).unwrap(), EVENTS);
-    }
-
-    const RULES: Option<Rules> = Some(Rules { ips: true });
-
-    #[test]
-    fn a_scrubbed_recording_is_the_same_events_with_secrets_filtered() {
-        let events = br#"[{"type":3,"data":{"source":0,"texts":[{"id":5,"value":"card 4111 1111 1111 1111"}]},"timestamp":1}, {"type":2,"data":{"x":1}}]"#;
-        let t = transcode(&recording(2, events, true), RULES).unwrap();
-        assert_eq!(t.segment_id, 2);
-        let stored: serde_json::Value = serde_json::from_slice(&read_back(&t.data)).unwrap();
-        assert_eq!(stored[0]["data"]["texts"][0]["value"], "card [Filtered]");
-        assert_eq!(stored[1], serde_json::json!({"type":2,"data":{"x":1}}));
-        // The size kept is the stored JSON's, written without the space.
-        assert_eq!(t.raw_size, read_back(&t.data).len() as u64);
-
-        let clean = transcode(&recording(0, EVENTS, true), RULES).unwrap();
-        assert_eq!(read_back(&clean.data), EVENTS);
-    }
-
-    #[test]
-    fn broken_input_is_refused() {
-        for rules in [None, RULES] {
-            broken_input_is_refused_by(rules);
+    fn new(file: File, records: Vec<Record>) -> Self {
+        let mut due: Vec<(u16, usize)> = records
+            .iter()
+            .enumerate()
+            .flat_map(|(at, record)| record.ids.iter().map(move |id| (*id, at)))
+            .collect();
+        due.sort_unstable_by(|a, b| b.cmp(a));
+        Self {
+            file: Arc::new(file),
+            records,
+            due,
+            open: HashMap::new(),
+            done: None,
         }
     }
 
-    fn broken_input_is_refused_by(rules: Option<Rules>) {
-        // No header line.
-        assert!(transcode(b"[]", rules).is_err());
-        // A header without a segment id, or one too large.
-        assert!(transcode(b"{}\n[]", rules).is_err());
-        assert!(transcode(b"{\"segment_id\":70000}\n[]", rules).is_err());
-        // Not zlib.
-        assert!(transcode(b"{\"segment_id\":0}\n\x78\x9cnot zlib", rules).is_err());
-        // Not an array, or truncated JSON.
-        assert!(transcode(&recording(0, br#"{"type":2}"#, true), rules).is_err());
-        assert!(transcode(&recording(0, br#"[{"type":2"#, true), rules).is_err());
-        // Empty.
-        assert!(transcode(b"{\"segment_id\":0}\n", rules).is_err());
-    }
-
-    #[test]
-    fn a_zip_bomb_is_refused_without_keeping_it() {
-        // 101 MiB of one repeated event inflates from a few hundred KiB.
-        let event = br#"{"type":3,"data":{"source":1},"timestamp":1},"#;
-        let mut z = ZlibEncoder::new(Vec::new(), Compression::best());
-        z.write_all(b"[").unwrap();
-        let mut written = 1u64;
-        while written <= MAX_INFLATED {
-            z.write_all(event).unwrap();
-            written += event.len() as u64;
+    /// The next segment's length and its JSON, to be read to its end before
+    /// the one after it.
+    fn next(&mut self) -> std::io::Result<Option<(u32, impl Read)>> {
+        if let Some(done) = self.done.take() {
+            self.open.remove(&done);
         }
-        z.write_all(br#"{"type":3}]"#).unwrap();
-        let mut payload = b"{\"segment_id\":0}\n".to_vec();
-        payload.extend(z.finish().unwrap());
-        assert!(payload.len() < 10 * 1024 * 1024);
-        for rules in [None, RULES] {
-            let err = transcode(&payload, rules).unwrap_err();
-            assert!(err.to_string().contains("inflated"), "{err}");
+        let Some((id, at)) = self.due.pop() else {
+            return Ok(None);
+        };
+        let record = &self.records[at];
+        if record.ids.last() == Some(&id) {
+            self.done = Some(at);
         }
+        let decoder = match self.open.entry(at) {
+            Entry::Occupied(decoder) => decoder.into_mut(),
+            Entry::Vacant(closed) => closed.insert(Decoder::new(Frame {
+                file: self.file.clone(),
+                left: record.frame.clone(),
+            })?),
+        };
+        let mut len = [0; 4];
+        decoder.read_exact(&mut len)?;
+        let len = u32::from_le_bytes(len);
+        Ok(Some((len, decoder.take(u64::from(len)))))
     }
 }

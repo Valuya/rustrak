@@ -4,12 +4,12 @@
 //! [`crate::ingest::pii`], and a value under a key that names a secret
 //! (`password`, `X-Auth-Token`...) is filtered whatever it holds.
 //!
-//! The JSON is re-encoded as it is read, one value at a time, so a
-//! recording is never whole in memory however large it is: the same promise
-//! the unscrubbed path keeps. Object keys and numbers are written as they
-//! were; only strings change.
+//! The JSON is re-encoded value by value as it is read. Object keys and
+//! numbers are written as they were; only strings change. When nothing was
+//! filtered the recording is kept as sent, byte for byte.
 
 use std::borrow::Cow;
+use std::cell::Cell;
 use std::fmt;
 use std::io::Write;
 
@@ -17,25 +17,30 @@ use serde::de::{self, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visit
 
 use crate::ingest::pii::{self, FILTERED, Rules};
 
-/// Re-encodes the JSON array `de` holds (a recording's events) into
-/// `out`, scrubbed. Anything but an array is refused.
-pub fn transcode_array<'de, D, W>(de: D, out: &mut W, rules: Rules) -> Result<(), D::Error>
-where
-    D: Deserializer<'de>,
-    W: Write,
-{
+/// `json`, a recording's events, scrubbed: `None` when nothing in it was
+/// filtered, so the caller keeps what was sent. Anything but one JSON array
+/// is refused, as an unscrubbed recording is.
+pub fn recording(json: &[u8], rules: Rules) -> Result<Option<Vec<u8>>, serde_json::Error> {
+    let changed = Cell::new(false);
+    let mut out = Vec::with_capacity(json.len());
+    let mut de = serde_json::Deserializer::from_slice(json);
     de.deserialize_seq(Value {
-        out,
+        out: &mut out,
         rules,
         secret: false,
-    })
+        changed: &changed,
+    })?;
+    de.end()?;
+    Ok(changed.get().then_some(out))
 }
 
 /// One value to copy: `secret` when a key above it named a secret.
+/// `changed` is set once a string is filtered.
 struct Value<'a, W> {
     out: &'a mut W,
     rules: Rules,
     secret: bool,
+    changed: &'a Cell<bool>,
 }
 
 impl<W: Write> Value<'_, W> {
@@ -89,11 +94,17 @@ impl<'de, W: Write> Visitor<'de> for Value<'_, W> {
 
     fn visit_str<E: de::Error>(mut self, v: &str) -> Result<(), E> {
         let scrubbed = if self.secret && !v.is_empty() {
-            Cow::Borrowed(FILTERED)
+            Some(Cow::Borrowed(FILTERED))
         } else {
-            pii::scrub_text(v, self.rules)
+            match pii::scrub_text(v, self.rules) {
+                Cow::Borrowed(_) => None,
+                owned => Some(owned),
+            }
         };
-        self.json(scrubbed.as_ref())
+        if scrubbed.is_some() {
+            self.changed.set(true);
+        }
+        self.json(scrubbed.as_deref().unwrap_or(v))
     }
 
     fn visit_borrowed_str<E: de::Error>(self, v: &'de str) -> Result<(), E> {
@@ -112,6 +123,7 @@ impl<'de, W: Write> Visitor<'de> for Value<'_, W> {
                 out: &mut *self.out,
                 rules: self.rules,
                 secret: self.secret,
+                changed: self.changed,
                 first,
             };
             if seq.next_element_seed(element)?.is_none() {
@@ -136,6 +148,7 @@ impl<'de, W: Write> Visitor<'de> for Value<'_, W> {
                 out: &mut *self.out,
                 rules: self.rules,
                 secret: self.secret || pii::is_secret_key(&key),
+                changed: self.changed,
             })?;
         }
         self.write(b"}")
@@ -149,6 +162,7 @@ struct Element<'a, W> {
     rules: Rules,
     secret: bool,
     first: bool,
+    changed: &'a Cell<bool>,
 }
 
 impl<'de, W: Write> DeserializeSeed<'de> for Element<'_, W> {
@@ -162,6 +176,7 @@ impl<'de, W: Write> DeserializeSeed<'de> for Element<'_, W> {
             out: self.out,
             rules: self.rules,
             secret: self.secret,
+            changed: self.changed,
         }
         .deserialize(de)
     }
@@ -172,20 +187,30 @@ mod tests {
     use super::*;
 
     fn scrub(json: &str, ips: bool) -> String {
-        let mut out = Vec::new();
-        let mut de = serde_json::Deserializer::from_str(json);
-        transcode_array(&mut de, &mut out, Rules { ips }).unwrap();
-        de.end().unwrap();
-        String::from_utf8(out).unwrap()
+        let scrubbed = recording(json.as_bytes(), Rules { ips }).unwrap();
+        String::from_utf8(scrubbed.unwrap_or_else(|| json.as_bytes().to_vec())).unwrap()
     }
 
     #[test]
-    fn a_recording_with_nothing_sensitive_is_the_same_json() {
+    fn a_recording_with_nothing_sensitive_is_kept_as_sent() {
         let json = r#"[{"type":2,"data":{"node":{"type":0,"childNodes":[{"type":2,"tagName":"p","attributes":{"class":"x"},"childNodes":[{"type":3,"textContent":"Hello \"world\" é"}]}],"id":1},"initialOffset":{"left":0,"top":-0.5}},"timestamp":1765000000000},{"type":3,"data":{"source":2,"x":1.25e3,"y":null,"flag":true,"list":[]}}]"#;
-        let scrubbed = scrub(json, true);
-        let a: serde_json::Value = serde_json::from_str(json).unwrap();
-        let b: serde_json::Value = serde_json::from_str(&scrubbed).unwrap();
-        assert_eq!(a, b);
+        assert_eq!(
+            recording(json.as_bytes(), Rules { ips: true }).unwrap(),
+            None
+        );
+        // An empty value under a secret key hides nothing either.
+        let json = br#"[ {"token": ""} ]"#;
+        assert_eq!(recording(json, Rules::default()).unwrap(), None);
+    }
+
+    #[test]
+    fn the_rest_of_a_scrubbed_recording_is_the_same_json() {
+        let json = r#"[{"type":2,"data":{"node":{"type":0,"childNodes":[{"type":2,"tagName":"p","attributes":{"class":"x","data-token":"t"},"childNodes":[{"type":3,"textContent":"Hello \"world\" é"}]}],"id":1},"initialOffset":{"left":0,"top":-0.5}},"timestamp":1765000000000},{"type":3,"data":{"source":2,"x":1.25e3,"y":null,"flag":true,"list":[]}}]"#;
+        let mut expected: serde_json::Value = serde_json::from_str(json).unwrap();
+        expected[0]["data"]["node"]["childNodes"][0]["attributes"]["data-token"] =
+            "[Filtered]".into();
+        let scrubbed: serde_json::Value = serde_json::from_str(&scrub(json, true)).unwrap();
+        assert_eq!(scrubbed, expected);
     }
 
     #[test]
@@ -227,10 +252,17 @@ mod tests {
 
     #[test]
     fn broken_json_is_refused() {
-        let mut out = Vec::new();
-        let mut de = serde_json::Deserializer::from_str(r#"[{"a":1},"#);
-        assert!(transcode_array(&mut de, &mut out, Rules::default()).is_err());
-        let mut de = serde_json::Deserializer::from_str(r#"{"not":"an array"}"#);
-        assert!(transcode_array(&mut de, &mut out, Rules::default()).is_err());
+        for broken in [
+            r#"[{"a":1},"#,
+            r#"{"not":"an array"}"#,
+            "[1] [2]",
+            r#"["4111 1111 1111 1111"] x"#,
+            "",
+        ] {
+            assert!(
+                recording(broken.as_bytes(), Rules::default()).is_err(),
+                "{broken}"
+            );
+        }
     }
 }

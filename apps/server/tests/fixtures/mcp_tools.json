@@ -44,9 +44,9 @@
     ]
   },
   "create_alert_rule": {
-    "description": "Create an alert rule for a project: alert_type is new_issue, regression, new_feedback or new_event (any event of an issue); channels are the alert channels it notifies, each { integration_id, routing_override? }. Without channels the rule fires but sends nothing.",
+    "description": "Create an alert rule for a project: alert_types is what fires it, any of new_issue, regression, new_feedback, new_event (any event of an issue), escalating and resolved; channels are the alert channels it notifies, each { integration_id, routing_override? }. Without channels the rule fires but sends nothing.",
     "required": [
-      "alert_type",
+      "alert_types",
       "name",
       "project_id"
     ]
@@ -276,7 +276,7 @@
     ]
   },
   "get_replay": {
-    "description": "Get one session replay: its metadata, the list of its recording segments, and the error events stored from it (with their issue ids), to see what the user was doing when an error happened. The recordings themselves are rrweb events, played back in the dashboard.",
+    "description": "Get one session replay of a Rustrak project: when it started and finished, its duration and segment count, its error, dead click and rage click counts, the first URL it recorded, its user, browser, OS, release and environment. The recording itself (rrweb events) is played back in the dashboard.",
     "required": [
       "project_id",
       "replay_id"
@@ -299,7 +299,7 @@
     "required": []
   },
   "get_storage_summary": {
-    "description": "Get the instance-wide Rustrak storage summary (needs storage:read): total database size, row counts for events, transactions, spans, logs, metrics, uptime checks, cron check-ins and session replays, and the exact source-map weight. Use this to see what is consuming storage before cleaning up.",
+    "description": "Get the instance-wide Rustrak storage summary (needs storage:read): total database size, row counts for events, transactions, spans, logs, metrics, uptime checks and cron check-ins, and the exact source-map weight. Use this to see what is consuming storage before cleaning up.",
     "required": []
   },
   "get_token": {
@@ -430,8 +430,15 @@
     "description": "List all Rustrak projects you have access to.",
     "required": []
   },
+  "list_replay_errors": {
+    "description": "List the errors sent while a session replay was recording, oldest first, each with its issue id, type, value and time: to see what the user was doing when an error happened, then open the issue. Needs issues:read on the project too.",
+    "required": [
+      "project_id",
+      "replay_id"
+    ]
+  },
   "list_replays": {
-    "description": "List the session replays of a Rustrak project, newest first or sorted by duration or error count, with offset pagination. Each replay has its start and end, segment count, stored size, the URLs it visited, its user, browser, OS, release, environment and the ids of the errors the SDK saw during it. Filter by environment, release, a window like 24h, replays with errors, text in a visited URL, or a user's id, email, name or IP.",
+    "description": "List the session replays of a Rustrak project, the latest started first unless sorted (by duration, browser, OS, dead clicks, rage clicks or errors), with offset pagination. Each replay has its start and end, duration, segment count, error, dead click and rage click counts, the first URL it recorded, its user, browser, OS, release and environment. Filter by text in a URL it went through, its user or its tags (or its id), by an issue whose errors it recorded, by an element with a dead click, by what it had (errors, dead_clicks, rage_clicks), by browser, OS, environment or release, and by ranges of duration, errors, dead clicks and rage clicks.",
     "required": [
       "project_id"
     ]
@@ -607,7 +614,7 @@
     ]
   },
   "update_alert_rule": {
-    "description": "Update an alert rule: any of name, alert_type, is_enabled, conditions, cooldown_minutes, channels. channels, when given, replace the linked channels whole.",
+    "description": "Update an alert rule: any of name, alert_types, is_enabled, conditions, cooldown_minutes, channels. channels, when given, replace the linked channels whole.",
     "required": [
       "project_id",
       "rule_id"

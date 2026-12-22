@@ -364,10 +364,9 @@ export const PROJECT_GROUPS: {
         href: '/replays',
         reads: 'replays',
         product: 'replays',
-        beta: true,
         command: {
           descriptionKey: 'commands.replaysDescription',
-          keywords: ['replays', 'session replay', 'recordings', 'rrweb'],
+          keywords: ['replays', 'session replay', 'rrweb', 'recording'],
         },
       },
     ],

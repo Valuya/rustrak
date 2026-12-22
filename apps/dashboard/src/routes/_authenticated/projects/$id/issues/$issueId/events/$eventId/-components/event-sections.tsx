@@ -1,14 +1,11 @@
 import type { AttachmentInfo, EventDetailResponse } from '@rustrak/client';
-import {
-  type UseQueryResult,
-  useInfiniteQuery,
-  useQuery,
-} from '@tanstack/react-query';
+import { type UseQueryResult, useInfiniteQuery } from '@tanstack/react-query';
 import {
   breadcrumbsMarkdown,
   stackTraceMarkdown,
 } from '@/features/event/lib/event-markdown';
 import type { readEventPayload } from '@/features/event/lib/event-payload';
+import { readEvidence } from '@/features/event/lib/evidence';
 import { readFeedback } from '@/features/event/lib/feedback';
 import { formatStackTraceAsText } from '@/features/event/lib/format-stack-trace';
 import { AttachmentsSection } from '@/features/event/ui/components/attachments-section';
@@ -24,14 +21,12 @@ import { StackTrace } from '@/features/event/ui/components/stack-trace';
 import { ThreadsSection } from '@/features/event/ui/components/threads-section';
 import { issueQueries } from '@/features/issue/api/queries';
 import { UserFeedback } from '@/features/issue/ui/components/user-feedback';
-import { replayQueries } from '@/features/replay/api/queries';
-import { eventReplayId } from '@/features/replay/model/replay';
-import { IssueReplays } from '@/features/replay/ui/components/issue-replays';
+import { replayIdOf } from '@/features/replay/lib/event-replay';
+import { ReplayClip } from '@/features/replay/ui/components/replay-clip';
 import type { ApiError } from '@/shared/api/query';
 import { useTranslations } from '@/shared/i18n/use-translations';
 import { CopyAsDropdown } from '@/shared/ui/components/copy-as-dropdown';
 import { LoadFailure } from '@/shared/ui/components/load-failure';
-import { usePermissionsLater } from '@/shared/ui/hooks/use-permissions';
 import { Section } from './collapsible-section';
 
 type EventPayload = ReturnType<typeof readEventPayload>;
@@ -65,9 +60,12 @@ export function EventSections({
   const t = useTranslations('projectPages');
   const { breadcrumbs, contexts, tags: safeTags, has } = payload;
   const feedback = readFeedback(eventData);
+  const evidence = readEvidence(eventData);
   const attachmentHref = (attachment: AttachmentInfo) =>
     `/api/projects/${projectId}/attachments/${attachment.id}`;
   const attachments = attachmentsRead.data ?? [];
+  // The replay the error was sent from; the clip asks whether it may show it.
+  const replayId = replayIdOf(eventData);
   // The feedback users sent about the issue, which the loader started.
   const userReportsRead = useInfiniteQuery(
     issueQueries.userReports(projectId, issueId),
@@ -104,6 +102,23 @@ export function EventSections({
         </Section>
       )}
 
+      {evidence.length > 0 && (
+        <Section id="evidence" title={t('event.sectionEvidence')}>
+          <dl className="flex flex-col gap-2">
+            {evidence.map(([key, value]) => (
+              <div key={key} className="flex items-start gap-4">
+                <dt className="w-1/4 shrink-0 text-body text-fg-muted">
+                  {t(`event.evidence.${key}`)}
+                </dt>
+                <dd className="min-w-0 flex-1 break-all font-mono text-fg-secondary text-mono-sm">
+                  {value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </Section>
+      )}
+
       <Section id="highlights" title={t('event.sectionHighlights')}>
         <EventHighlights
           event={event}
@@ -113,17 +128,24 @@ export function EventSections({
         />
       </Section>
 
-      <ReplaySection
-        projectId={projectId}
-        issueId={issueId}
-        eventData={eventData}
-      />
-
       {has.stackTrace && (
         <StackTraceSection
           payload={payload}
           platform={event.platform}
           sourceUrl={sourceUrl}
+        />
+      )}
+
+      {replayId && (
+        <ReplayClip
+          projectId={projectId}
+          replayId={replayId}
+          errorAt={Date.parse(event.timestamp)}
+          frame={(clip) => (
+            <Section id="replay" title={t('event.sectionReplay')}>
+              {clip}
+            </Section>
+          )}
         />
       )}
 
@@ -274,39 +296,6 @@ function FailedRead({
         title={title}
         notFoundOnMissing={false}
         onRetry={() => void read.refetch()}
-      />
-    </Section>
-  );
-}
-
-/**
- * The replay this event happened in, and the other replays of its issue:
- * shown to whoever may read replays, when there is one to show.
- */
-function ReplaySection({
-  projectId,
-  issueId,
-  eventData,
-}: {
-  projectId: number;
-  issueId: string;
-  eventData: Record<string, unknown>;
-}) {
-  const t = useTranslations('projectPages');
-  const replayId = eventReplayId(eventData);
-  const readsReplays = usePermissionsLater().can('replays', 'read', projectId);
-  const issueReplays = useQuery({
-    ...replayQueries.forIssue(projectId, issueId),
-    enabled: readsReplays,
-  }).data;
-  if (!readsReplays) return null;
-  if (replayId === null && (issueReplays?.length ?? 0) === 0) return null;
-  return (
-    <Section id="replay" title={t('event.sectionReplay')}>
-      <IssueReplays
-        projectId={projectId}
-        replayId={replayId}
-        replays={issueReplays ?? []}
       />
     </Section>
   );

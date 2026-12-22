@@ -1,27 +1,31 @@
-/** Writes to Session Replay: deleting a replay with its recordings. */
 import { mutationOptions } from '@tanstack/react-query';
 import { orThrow } from '@/shared/api/query';
 import { api } from '@/shared/api/rustrak';
 import { replayQueries } from './queries';
 
 export const replayMutations = {
-  delete: (projectId: number) =>
+  delete: (projectId: number, replayId: string) =>
     mutationOptions({
-      mutationFn: (replayId: string) =>
+      mutationFn: () =>
         orThrow(
           api().replays.delete({
             path: { project_id: projectId, replay_id: replayId },
           }),
         ),
-      // Dropped before the lists refetch: asking again for what was just
-      // deleted can only answer 404.
-      onSuccess: (_data, replayId, _result, { client }) => {
-        for (const part of ['detail', 'recording'] as const) {
-          client.removeQueries({
-            queryKey: [...replayQueries.all(projectId), part, replayId],
-          });
-        }
+      // Nothing of it stays in the browser either. An address may write its id
+      // without dashes, and its reads are kept under the id they were asked by.
+      onSuccess: (_data, _variables, _result, { client }) =>
+        client.removeQueries({
+          queryKey: replayQueries.all(projectId),
+          predicate: ({ queryKey }) =>
+            String(queryKey.at(-1)).replaceAll('-', '') ===
+            replayId.replaceAll('-', ''),
+        }),
+      meta: {
+        invalidates: ['list', 'selectors', 'facets'].map((read) => [
+          ...replayQueries.all(projectId),
+          read,
+        ]),
       },
-      meta: { invalidates: [replayQueries.all(projectId)] },
     }),
 };

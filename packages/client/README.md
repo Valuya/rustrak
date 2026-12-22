@@ -479,12 +479,16 @@ Every method, grouped as it hangs off the client (`client.issues.list(...)`).
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `replays.delete({ path })` | `DELETE /api/projects/{project_id}/replays/{replay_id}` | Deletes a replay with all of its recordings, for a request to erase a person's data. |
-| `replays.get({ path })` | `GET /api/projects/{project_id}/replays/{replay_id}` | Returns a replay with the list of its segments and the error events stored from it. |
-| `replays.getSegment({ path })` | `GET /api/projects/{project_id}/replays/{replay_id}/segments/{segment_id}` | Returns one segment of a replay: the rrweb events a player replays. |
-| `replays.getSegmentVideo({ path })` | `GET /api/projects/{project_id}/replays/{replay_id}/segments/{segment_id}/video` | Returns a mobile replay segment's video (mp4). |
-| `replays.list({ path, query? })` | `GET /api/projects/{project_id}/replays` | Lists a project's session replays, the latest started first, or by duration or error count. |
-| `replays.listForIssue({ path })` | `GET /api/projects/{project_id}/issues/{issue_id}/replays` | Lists the replays an issue's events happened in, from their `contexts.replay`. |
+| `replays.delete({ path })` | `DELETE /api/projects/{project_id}/replays/{replay_id}` | Deletes a session replay and its recording. |
+| `replays.errors({ path })` | `GET /api/projects/{project_id}/replays/{replay_id}/errors` | Lists the errors sent while a replay was recording, each with its issue. |
+| `replays.facets({ path })` | `GET /api/projects/{project_id}/replays/facets` | Returns the browsers, systems, environments and releases a project's replays were recorded on, for the list's filters. |
+| `replays.get({ path })` | `GET /api/projects/{project_id}/replays/{replay_id}` | Returns one session replay. |
+| `replays.list({ path, query? })` | `GET /api/projects/{project_id}/replays` | Lists a project's session replays, the latest started first unless sorted. |
+| `replays.recording({ path })` | `GET /api/projects/{project_id}/replays/{replay_id}/recording` | Returns a replay's recording: one array of rrweb events per segment, as Sentry's `recording-segments` does. |
+| `replays.selectors({ path, query? })` | `GET /api/projects/{project_id}/replays/selectors` | Ranks the elements of a project's pages that clicks went unanswered on: its dead and rage clicks, by element, the most dead first. |
+| `replays.tags({ path })` | `GET /api/projects/{project_id}/replays/{replay_id}/tags` | Lists a replay's tags, each key with every value it took across the replay's segments, sorted by key. |
+| `replays.traces({ path })` | `GET /api/projects/{project_id}/replays/{replay_id}/traces` | Lists the transactions of the traces a replay recorded, oldest first. |
+| `replays.video({ path })` | `GET /api/projects/{project_id}/replays/{replay_id}/videos/{segment_id}` | Returns the video of a mobile replay's segment. |
 
 ### Saved Views
 

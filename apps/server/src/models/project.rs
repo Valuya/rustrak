@@ -202,7 +202,7 @@ pub enum Product {
     Metrics,
     /// Check-ins, from envelopes and from the cron endpoint.
     Crons,
-    /// Session Replay: `replay_event` and `replay_recording` items.
+    /// Session replays: `replay_event` and `replay_recording` items.
     Replays,
 }
 
@@ -253,6 +253,12 @@ pub struct Project {
     /// Whether the client's IP address is left out of what is stored
     /// (Sentry's `sentry:scrub_ip_address`).
     pub scrub_ip_addresses: bool,
+    /// Whether a rage click in a replay raises an issue (Sentry's
+    /// `sentry:replay_rage_click_issues`).
+    pub replay_rage_click_issues: bool,
+    /// Whether a React hydration error in a replay does (Sentry's
+    /// `sentry:replay_hydration_error_issues`).
+    pub replay_hydration_error_issues: bool,
     /// Whether session replay recordings are scrubbed of sensitive values
     /// as they are stored (Relay's recording scrubber).
     pub scrub_replays: bool,
@@ -335,6 +341,12 @@ pub struct UpdateProject {
     /// from and the IP fields of its payload (Sentry's "Prevent Storing of
     /// IP Addresses"). Applies to what arrives from then on.
     pub scrub_ip_addresses: Option<bool>,
+    /// Whether a rage click in a replay raises an issue (Sentry's
+    /// `sentry:replay_rage_click_issues`).
+    pub replay_rage_click_issues: Option<bool>,
+    /// Whether a React hydration error in a replay does (Sentry's
+    /// `sentry:replay_hydration_error_issues`).
+    pub replay_hydration_error_issues: Option<bool>,
     /// Scrubs session replay recordings as they are stored: card numbers,
     /// private keys, passwords in URLs, bearer tokens, social security
     /// numbers, values under keys that name a secret, and IP addresses when
@@ -409,6 +421,12 @@ pub struct ProjectResponse {
     pub forward_enabled: bool,
     /// Whether the client's IP address is left out of what is stored.
     pub scrub_ip_addresses: bool,
+    /// Whether a rage click in a replay raises an issue (Sentry's
+    /// `sentry:replay_rage_click_issues`).
+    pub replay_rage_click_issues: bool,
+    /// Whether a React hydration error in a replay does (Sentry's
+    /// `sentry:replay_hydration_error_issues`).
+    pub replay_hydration_error_issues: bool,
     /// Whether session replay recordings are scrubbed as they are stored.
     pub scrub_replays: bool,
 }
@@ -450,6 +468,8 @@ impl Project {
             forward_dsn: self.forward_dsn.clone(),
             forward_enabled: self.forward_enabled,
             scrub_ip_addresses: self.scrub_ip_addresses,
+            replay_rage_click_issues: self.replay_rage_click_issues,
+            replay_hydration_error_issues: self.replay_hydration_error_issues,
             scrub_replays: self.scrub_replays,
             stats: None,
         }
@@ -497,6 +517,8 @@ mod tests {
             forward_dsn: None,
             forward_enabled: true,
             scrub_ip_addresses: false,
+            replay_rage_click_issues: true,
+            replay_hydration_error_issues: true,
             scrub_replays: true,
         }
     }

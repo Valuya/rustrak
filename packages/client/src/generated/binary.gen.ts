@@ -3,5 +3,5 @@
 /** Operations whose 2xx is a file, not JSON. */
 export const BINARY = [
   'events.downloadAttachment',
-  'replays.getSegmentVideo',
+  'replays.video',
 ] as const;

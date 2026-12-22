@@ -17,6 +17,17 @@ pub struct EnvelopeHeaders {
 
     /// SDK info
     pub sdk: Option<SdkInfo>,
+
+    /// The dynamic sampling context: the trace the envelope belongs to.
+    pub trace: Option<TraceHeader>,
+}
+
+/// The envelope's `trace` header, of which only the session replay matters
+/// here.
+#[derive(Debug, Clone, Deserialize)]
+pub struct TraceHeader {
+    /// The session replay that was recording when the event happened.
+    pub replay_id: Option<String>,
 }
 
 /// SDK information from envelope headers
@@ -101,16 +112,14 @@ pub enum EnvelopeItemKind {
     /// Legacy user report (`{event_id, name, email, comments}`), shimmed
     /// into a feedback the way Sentry's `shim_to_feedback` does.
     UserReport(Bytes),
-    /// Session Replay metadata (`replay_event`): one per segment.
-    ReplayEvent(Bytes),
-    /// A Session Replay segment (`replay_recording`): a `{"segment_id":N}`
-    /// line, then rrweb events, zlib-compressed or plain JSON. Not JSON as a
-    /// whole, so the parser leaves its bytes alone.
-    ReplayRecording(Bytes),
-    /// A mobile replay's video (`replay_video`). Not stored yet: the seam
-    /// for native replays (#121).
-    ReplayVideo(Bytes),
     Attachment(Attachment),
+    /// A session replay segment's event (Sentry "replay_event").
+    ReplayEvent(Bytes),
+    /// A session replay segment's rrweb recording (Sentry "replay_recording").
+    ReplayRecording(Bytes),
+    /// A mobile replay segment, all in one (Sentry "replay_video"): a
+    /// msgpack map of its event, its recording and the screen's video.
+    ReplayVideo(Bytes),
     Other(String, Bytes),
 }
 

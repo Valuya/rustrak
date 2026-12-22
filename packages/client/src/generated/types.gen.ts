@@ -226,7 +226,10 @@ export type AlertRuleChannelInput = {
  * Response for alert rule including linked integration info
  */
 export type AlertRuleResponse = {
-    alert_type: AlertType;
+    /**
+     * Any of these fires the rule.
+     */
+    alert_types: Array<AlertType>;
     /**
      * All linked integrations including routing_override per channel.
      */
@@ -256,7 +259,7 @@ export type AlertStatus = 'pending' | 'sent' | 'failed' | 'skipped';
 /**
  * Type of alert trigger
  */
-export type AlertType = 'new_issue' | 'regression' | 'new_feedback' | 'new_event' | 'escalating';
+export type AlertType = 'new_issue' | 'regression' | 'new_feedback' | 'new_event' | 'escalating' | 'resolved';
 
 export type AssembleBody = {
     checksum: string;
@@ -601,9 +604,6 @@ export type CleanupCounts = {
      * Plugins' history rows deleted; only a retention cleanup removes them.
      */
     plugin_rows: number;
-    /**
-     * Session replays deleted, with their recordings.
-     */
     replays: number;
     /**
      * Unused source maps deleted; only a retention cleanup removes them.
@@ -660,8 +660,8 @@ export type CleanupRequest = {
      */
     include_metrics?: boolean | null;
     /**
-     * Whether to purge session replays with their recordings. Left out, it
-     * follows the other flags as `include_uptime` does.
+     * Whether to purge session replays. Left out, it follows the other
+     * flags as `include_uptime` does.
      */
     include_replays?: boolean | null;
     /**
@@ -922,7 +922,11 @@ export type CreateAlertIntegration = {
  * DTO for creating an alert rule
  */
 export type CreateAlertRule = {
-    alert_type: AlertType;
+    /**
+     * Any of these fires the rule, once per event. A single one is also
+     * taken under its old name, `alert_type`.
+     */
+    alert_types: Array<AlertType>;
     channels?: Array<AlertRuleChannelInput>;
     conditions?: {
         [key: string]: unknown;
@@ -1311,6 +1315,10 @@ export type FeedbackResponse = {
     message: string;
     name: string;
     project_id: number;
+    /**
+     * The session replay it was sent from.
+     */
+    replay_id: string | null;
     status: IssueStatus;
     /**
      * The page it was sent from.
@@ -1536,7 +1544,7 @@ export type IssueAggregates = {
  * Which kind of issue a list shows. Feedback is kept out of the default
  * list, as Sentry's `FeedbackGroup` is (`in_default_search=False`).
  */
-export type IssueCategory = 'error' | 'feedback' | 'performance';
+export type IssueCategory = 'error' | 'feedback' | 'performance' | 'frontend';
 
 /**
  * Filter for issues listing
@@ -2684,7 +2692,7 @@ export type ProjectAge = {
     metrics: KindAge;
     project_id: number;
     /**
-     * Session replays, by when they ended.
+     * Session replays, by their last segment, as retention counts them.
      */
     replays: KindAge;
     /**
@@ -2827,6 +2835,16 @@ export type ProjectResponse = {
      */
     rate_limited_event_count: number;
     /**
+     * Whether a React hydration error in a replay does (Sentry's
+     * `sentry:replay_hydration_error_issues`).
+     */
+    replay_hydration_error_issues: boolean;
+    /**
+     * Whether a rage click in a replay raises an issue (Sentry's
+     * `sentry:replay_rage_click_issues`).
+     */
+    replay_rage_click_issues: boolean;
+    /**
      * Hours without events after which an unresolved issue is resolved, or
      * `null` when auto resolve is off.
      */
@@ -2874,7 +2892,7 @@ export type ProjectRetention = {
     metrics_days: number | null;
     project_id: number;
     /**
-     * Left out by clients from before replay retention: kept forever.
+     * Left out by clients from before session replays: kept forever.
      */
     replays_days: number | null;
     transactions_days: number | null;
@@ -2917,7 +2935,7 @@ export type ProjectStatsSummary = {
  *
  * Counts are exact. `estimated_bytes` estimates the JSON payload length this
  * project holds across events, transactions, spans, logs, metrics, uptime
- * checks, cron check-ins and replays (exact: each replay holds its size): a sample of its newest rows per table (spans, which have no
+ * checks and cron check-ins: a sample of its newest rows per table (spans, which have no
  * ingest time, are sampled in no particular order), scaled by the row count.
  * It is exact for a project with no more rows than the sample.
  */
@@ -2943,7 +2961,7 @@ export type ProjectStorage = {
     project_id: number;
     project_name: string;
     /**
-     * Session replays' stored recordings, exact.
+     * Session replays' recordings, exact: what their files weigh on disk.
      */
     replays_bytes: number;
     replays_count: number;
@@ -3210,116 +3228,122 @@ export type ReleaseSummary = {
 };
 
 /**
- * A replay with its segments, and the errors stored from it.
+ * One session replay, its segments summed up.
  */
-export type ReplayDetail = ReplaySummary & {
+export type Replay = {
     /**
-     * The stored error events whose `contexts.replay` names this replay.
+     * From 1 to 10, how much happened in it: its errors and pages, as
+     * Sentry weighs them.
      */
-    events: Array<ReplayErrorEvent>;
-    segments: Array<ReplaySegmentInfo>;
+    activity: number;
+    browser: string | null;
+    /**
+     * Clicks nothing answered, rage clicks included.
+     */
+    count_dead_clicks: number;
+    /**
+     * Errors sent while it was recording.
+     */
+    count_errors: number;
+    /**
+     * Clicks nothing answered, clicked 5 times or more.
+     */
+    count_rage_clicks: number;
+    /**
+     * Pages or screens it went through.
+     */
+    count_urls: number;
+    /**
+     * Seconds from the first event recorded to the last.
+     */
+    duration: number;
+    environment: string | null;
+    finished_at: string;
+    /**
+     * The SDK's replay id. Not always an RFC 4122 UUID, like an event id.
+     */
+    id: string;
+    os: string | null;
+    release: string | null;
+    segment_count: number;
+    started_at: string;
+    /**
+     * The first URL it recorded.
+     */
+    url: string | null;
+    /**
+     * Who: their email, else their username, id or IP address.
+     */
+    user: string | null;
 };
 
 /**
- * An error event stored from a replay.
+ * An error recorded during a replay, as its timeline marks it.
  */
-export type ReplayErrorEvent = {
+export type ReplayError = {
+    calculated_type: string;
+    calculated_value: string;
     /**
-     * The SDK's event id.
-     */
-    event_id: string;
-    /**
-     * The event's row id, as the event endpoints take it.
+     * The event's row id, the one its page is addressed by.
      */
     id: string;
     issue_id: string;
+    level: string;
     timestamp: string;
-    title: string;
 };
 
 /**
- * rrweb's events, as the SDK recorded them: a JSON array.
+ * The values a project's replays hold, for the list's filters to offer.
  */
-export type ReplayRecording = Array<{
-    [key: string]: unknown;
-}>;
-
-/**
- * One segment of a replay, without its recording.
- */
-export type ReplaySegmentInfo = {
-    /**
-     * The rrweb JSON's size, in bytes.
-     */
-    raw_size: number;
-    segment_id: number;
-    /**
-     * Its size as stored, in bytes, its video included.
-     */
-    size: number;
-    timestamp: string;
-    /**
-     * A mobile segment's video (mp4), in bytes; `null` for the web,
-     * whose screen is rebuilt from the recording instead.
-     */
-    video_size: number | null;
+export type ReplayFacets = {
+    browser: Array<string>;
+    environment: Array<string>;
+    os: Array<string>;
+    release: Array<string>;
 };
 
 /**
- * A replay as lists show it.
+ * An element clicks went unanswered on, across a project's replays.
  */
-export type ReplaySummary = {
-    browser_name: string | null;
-    browser_version: string | null;
-    device_name: string | null;
+export type ReplaySelector = {
+    count_dead_clicks: number;
+    count_rage_clicks: number;
     /**
-     * Seconds between the start and the last segment.
+     * The element as the SDK names it: `button#pay.primary`.
      */
-    duration_seconds: number;
-    environment: string;
+    dom_element: string;
+};
+
+/**
+ * What a replay list sorts by: the figures it shows
+ */
+export type ReplaySort = 'started_at' | 'duration' | 'browser' | 'os' | 'count_dead_clicks' | 'count_rage_clicks' | 'count_errors' | 'activity';
+
+/**
+ * A key of a replay's tags and every value it took across its segments.
+ */
+export type ReplayTag = {
+    key: string;
+    values: Array<string>;
+};
+
+/**
+ * A transaction of a trace a replay names, for its Trace tab.
+ */
+export type ReplayTransaction = {
+    duration_ms: number | null;
     /**
-     * The errors the SDK saw during the replay, as 32-digit event ids.
+     * The SDK's id, which need not be an RFC 4122 UUID.
      */
-    error_ids: Array<string>;
-    finished_at: string;
+    event_id: string;
     id: string;
-    os_name: string | null;
-    os_version: string | null;
-    platform: string;
-    project_id: number;
-    release: string;
-    replay_type: ReplayType;
-    sdk_name: string;
-    sdk_version: string;
-    segment_count: number;
-    /**
-     * The recordings' size as stored, in bytes.
-     */
-    size: number;
-    started_at: string;
-    trace_ids: Array<string>;
-    urls: Array<string>;
-    user: ReplayUser;
+    op: string | null;
+    start_timestamp: string | null;
+    status: string | null;
+    timestamp: string;
+    trace_id: string | null;
+    transaction_name: string;
 };
-
-/**
- * `replay_type`: recorded from the start, or buffered and sent because of
- * an error (`replaysOnErrorSampleRate`).
- */
-export type ReplayType = 'session' | 'buffer';
-
-export type ReplayUser = {
-    email: string | null;
-    id: string | null;
-    ip_address: string | null;
-    username: string | null;
-};
-
-/**
- * A segment's video. Untyped in the spec, as attachments are: the client
- * validates bodies with zod, which has no type for a binary one.
- */
-export type ReplayVideo = unknown;
 
 export type RepoCommit = {
     author_login: string | null;
@@ -3403,9 +3427,6 @@ export type RetentionWindows = {
     events_days: number | null;
     logs_days: number | null;
     metrics_days: number | null;
-    /**
-     * Session replays with their recordings, by when they ended.
-     */
     replays_days: number | null;
     /**
      * Transactions with their spans.
@@ -4067,10 +4088,6 @@ export type StorageSummary = {
     logs_count: number;
     metrics_count: number;
     /**
-     * Missing from clients from before replays.
-     */
-    replays_count?: number;
-    /**
      * Exact source-map weight + file count.
      */
     source_maps: SourceMapStorage;
@@ -4479,7 +4496,11 @@ export type UpdateAlertIntegration = {
  * DTO for updating an alert rule
  */
 export type UpdateAlertRule = {
-    alert_type?: AlertType | null;
+    /**
+     * What the rule fires on, replaced whole. A single one is also taken
+     * under its old name, `alert_type`.
+     */
+    alert_types?: Array<AlertType> | null;
     channels?: Array<AlertRuleChannelInput> | null;
     conditions?: {
         [key: string]: unknown;
@@ -4599,6 +4620,16 @@ export type UpdateProject = {
      * Absent leaves it as it is; `null` removes it.
      */
     rate_limit_per_minute?: number | null;
+    /**
+     * Whether a React hydration error in a replay does (Sentry's
+     * `sentry:replay_hydration_error_issues`).
+     */
+    replay_hydration_error_issues?: boolean | null;
+    /**
+     * Whether a rage click in a replay raises an issue (Sentry's
+     * `sentry:replay_rage_click_issues`).
+     */
+    replay_rage_click_issues?: boolean | null;
     /**
      * Resolve an unresolved issue once it has gone this many hours without
      * an event, from 1 to 720 (Sentry's `resolveAge`). Any later event
@@ -4764,7 +4795,7 @@ export type UptimeConfigInput = {
      * Extra request headers as `[name, value]` pairs. A value sent back as
      * `****` keeps the stored one, unless the URL moved to another scheme,
      * host or port or the number of headers of that name changed: then the
-     * values must be sent again. `host`, `content-length`,
+     * values must be sent again. `connection`, `host`, `content-length`,
      * `transfer-encoding` and `sentry-trace` are refused.
      */
     headers?: Array<[
@@ -4888,6 +4919,12 @@ export type UserRole = 'admin' | 'member';
 export type VersionResponse = {
     version: string;
 };
+
+/**
+ * An MP4's bytes. Untyped in the spec: the generated client validates
+ * bodies with zod, which has no type for a binary one.
+ */
+export type VideoBytes = unknown;
 
 /**
  * Who sees a view: its creator only, or everyone who sees the project.
@@ -6380,6 +6417,10 @@ export type FeedbackListAllResponses = {
             message: string;
             name: string;
             project_id: number;
+            /**
+             * The session replay it was sent from.
+             */
+            replay_id: string | null;
             status: IssueStatus;
             /**
              * The page it was sent from.
@@ -7142,7 +7183,7 @@ export type IssuesListAllData = {
          */
         filter?: IssueFilter;
         /**
-         * Issue category: error (default), feedback or performance
+         * Issue category: error (default), feedback, performance or frontend
          */
         category?: IssueCategory;
         /**
@@ -7507,6 +7548,16 @@ export type ProjectsListResponses = {
              * Events the quota dropped after ingest had accepted them.
              */
             rate_limited_event_count: number;
+            /**
+             * Whether a React hydration error in a replay does (Sentry's
+             * `sentry:replay_hydration_error_issues`).
+             */
+            replay_hydration_error_issues: boolean;
+            /**
+             * Whether a rage click in a replay raises an issue (Sentry's
+             * `sentry:replay_rage_click_issues`).
+             */
+            replay_rage_click_issues: boolean;
             /**
              * Hours without events after which an unresolved issue is resolved, or
              * `null` when auto resolve is off.
@@ -8809,6 +8860,10 @@ export type FeedbackListResponses = {
             message: string;
             name: string;
             project_id: number;
+            /**
+             * The session replay it was sent from.
+             */
+            replay_id: string | null;
             status: IssueStatus;
             /**
              * The page it was sent from.
@@ -9044,7 +9099,7 @@ export type IssuesListData = {
          */
         filter?: IssueFilter;
         /**
-         * Issue category: error (default), feedback or performance
+         * Issue category: error (default), feedback, performance or frontend
          */
         category?: IssueCategory;
         /**
@@ -9895,48 +9950,6 @@ export type IssuesGetHashesResponses = {
 };
 
 export type IssuesGetHashesResponse = IssuesGetHashesResponses[keyof IssuesGetHashesResponses];
-
-export type ReplaysListForIssueData = {
-    body?: never;
-    path: {
-        /**
-         * Project ID
-         */
-        project_id: number;
-        /**
-         * Issue ID
-         */
-        issue_id: string;
-    };
-    query?: never;
-    url: '/api/projects/{project_id}/issues/{issue_id}/replays';
-};
-
-export type ReplaysListForIssueErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-};
-
-export type ReplaysListForIssueError = ReplaysListForIssueErrors[keyof ReplaysListForIssueErrors];
-
-export type ReplaysListForIssueResponses = {
-    /**
-     * Up to 50 replays the issue's stored events happened in, the latest first
-     */
-    200: Array<ReplaySummary>;
-};
-
-export type ReplaysListForIssueResponse = ReplaysListForIssueResponses[keyof ReplaysListForIssueResponses];
 
 export type IssuesMarkSeenData = {
     body?: never;
@@ -11875,48 +11888,84 @@ export type ReplaysListData = {
          */
         per_page?: number;
         /**
-         * Only the replays recorded in this environment.
+         * Only the replays that recorded an error of this issue.
+         */
+        issue_id?: string | null;
+        /**
+         * What to sort by (default: started_at)
+         */
+        sort?: ReplaySort;
+        /**
+         * Sort order: asc or desc (default: desc)
+         */
+        order?: SortOrder;
+        /**
+         * Text in any URL the replay went through, its user or its tags; or its
+         * id.
+         */
+        query?: string | null;
+        /**
+         * Only the replays with a dead click on this element.
+         */
+        selector?: string | null;
+        /**
+         * Only the replays that had any of these, comma-separated: `errors`,
+         * `dead_clicks`, `rage_clicks`.
+         */
+        has?: string | null;
+        /**
+         * Browsers to keep, comma-separated (`Chrome,Firefox`).
+         */
+        browser?: string | null;
+        /**
+         * Operating systems to keep, comma-separated.
+         */
+        os?: string | null;
+        /**
+         * Environments to keep, comma-separated.
          */
         environment?: string | null;
         /**
-         * Only the replays of this release.
+         * Releases to keep, comma-separated.
          */
         release?: string | null;
         /**
-         * Only the replays started in this window (`24h`, `7d`, `14d`...); all
-         * time if absent.
+         * Only the replays with at least this many seconds.
          */
-        period?: string | null;
+        duration_min?: number | null;
         /**
-         * Only the replays during which the SDK saw an error.
+         * Only the replays with at most this many seconds.
          */
-        with_errors?: boolean;
+        duration_max?: number | null;
         /**
-         * Only the replays that visited a URL containing this, case aside.
+         * Only the replays with at least this many errors.
          */
-        url?: string | null;
+        errors_min?: number | null;
         /**
-         * Only the replays whose user's id, email or name contains this, case
-         * aside, or whose IP address is this one.
+         * Only the replays with at most this many errors.
          */
-        user?: string | null;
+        errors_max?: number | null;
         /**
-         * What a list of replays is sorted by.
+         * Only the replays with at least this many dead clicks.
          */
-        sort?: 'started' | 'duration' | 'errors';
+        dead_clicks_min?: number | null;
         /**
-         * Sort order direction
+         * Only the replays with at most this many dead clicks.
          */
-        order?: 'asc' | 'desc';
+        dead_clicks_max?: number | null;
+        /**
+         * Only the replays with at least this many rage clicks.
+         */
+        rage_clicks_min?: number | null;
+        /**
+         * Only the replays with at most this many rage clicks.
+         */
+        rage_clicks_max?: number | null;
     };
     url: '/api/projects/{project_id}/replays';
 };
 
 export type ReplaysListErrors = {
-    /**
-     * An invalid page size
-     */
-    400: ErrorResponse;
     /**
      * Unauthorized
      */
@@ -11939,37 +11988,50 @@ export type ReplaysListResponses = {
      */
     200: {
         items: Array<{
-            browser_name: string | null;
-            browser_version: string | null;
-            device_name: string | null;
             /**
-             * Seconds between the start and the last segment.
+             * From 1 to 10, how much happened in it: its errors and pages, as
+             * Sentry weighs them.
              */
-            duration_seconds: number;
-            environment: string;
+            activity: number;
+            browser: string | null;
             /**
-             * The errors the SDK saw during the replay, as 32-digit event ids.
+             * Clicks nothing answered, rage clicks included.
              */
-            error_ids: Array<string>;
+            count_dead_clicks: number;
+            /**
+             * Errors sent while it was recording.
+             */
+            count_errors: number;
+            /**
+             * Clicks nothing answered, clicked 5 times or more.
+             */
+            count_rage_clicks: number;
+            /**
+             * Pages or screens it went through.
+             */
+            count_urls: number;
+            /**
+             * Seconds from the first event recorded to the last.
+             */
+            duration: number;
+            environment: string | null;
             finished_at: string;
-            id: string;
-            os_name: string | null;
-            os_version: string | null;
-            platform: string;
-            project_id: number;
-            release: string;
-            replay_type: ReplayType;
-            sdk_name: string;
-            sdk_version: string;
-            segment_count: number;
             /**
-             * The recordings' size as stored, in bytes.
+             * The SDK's replay id. Not always an RFC 4122 UUID, like an event id.
              */
-            size: number;
+            id: string;
+            os: string | null;
+            release: string | null;
+            segment_count: number;
             started_at: string;
-            trace_ids: Array<string>;
-            urls: Array<string>;
-            user: ReplayUser;
+            /**
+             * The first URL it recorded.
+             */
+            url: string | null;
+            /**
+             * Who: their email, else their username, id or IP address.
+             */
+            user: string | null;
         }>;
         page: number;
         per_page: number;
@@ -11979,6 +12041,104 @@ export type ReplaysListResponses = {
 };
 
 export type ReplaysListResponse = ReplaysListResponses[keyof ReplaysListResponses];
+
+export type ReplaysFacetsData = {
+    body?: never;
+    path: {
+        /**
+         * Project ID
+         */
+        project_id: number;
+    };
+    query?: never;
+    url: '/api/projects/{project_id}/replays/facets';
+};
+
+export type ReplaysFacetsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+};
+
+export type ReplaysFacetsError = ReplaysFacetsErrors[keyof ReplaysFacetsErrors];
+
+export type ReplaysFacetsResponses = {
+    /**
+     * Every value the replays hold, per filter
+     */
+    200: ReplayFacets;
+};
+
+export type ReplaysFacetsResponse = ReplaysFacetsResponses[keyof ReplaysFacetsResponses];
+
+export type ReplaysSelectorsData = {
+    body?: never;
+    path: {
+        /**
+         * Project ID
+         */
+        project_id: number;
+    };
+    query?: {
+        /**
+         * Page number (1-indexed, default: 1)
+         */
+        page?: number;
+        /**
+         * Items per page (default: 20, max: 100)
+         */
+        per_page?: number;
+    };
+    url: '/api/projects/{project_id}/replays/selectors';
+};
+
+export type ReplaysSelectorsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+};
+
+export type ReplaysSelectorsError = ReplaysSelectorsErrors[keyof ReplaysSelectorsErrors];
+
+export type ReplaysSelectorsResponses = {
+    /**
+     * Offset-based paginated response wrapper
+     */
+    200: {
+        items: Array<{
+            count_dead_clicks: number;
+            count_rage_clicks: number;
+            /**
+             * The element as the SDK names it: `button#pay.primary`.
+             */
+            dom_element: string;
+        }>;
+        page: number;
+        per_page: number;
+        total_count: number;
+        total_pages: number;
+    };
+};
+
+export type ReplaysSelectorsResponse = ReplaysSelectorsResponses[keyof ReplaysSelectorsResponses];
 
 export type ReplaysDeleteData = {
     body?: never;
@@ -12015,7 +12175,7 @@ export type ReplaysDeleteError = ReplaysDeleteErrors[keyof ReplaysDeleteErrors];
 
 export type ReplaysDeleteResponses = {
     /**
-     * The replay and its recordings are gone
+     * Deleted
      */
     204: void;
 };
@@ -12057,14 +12217,14 @@ export type ReplaysGetError = ReplaysGetErrors[keyof ReplaysGetErrors];
 
 export type ReplaysGetResponses = {
     /**
-     * The replay, its segments and the errors stored from it
+     * The replay
      */
-    200: ReplayDetail;
+    200: Replay;
 };
 
 export type ReplaysGetResponse = ReplaysGetResponses[keyof ReplaysGetResponses];
 
-export type ReplaysGetSegmentData = {
+export type ReplaysErrorsData = {
     body?: never;
     path: {
         /**
@@ -12075,16 +12235,12 @@ export type ReplaysGetSegmentData = {
          * Replay ID
          */
         replay_id: string;
-        /**
-         * Segment number, from 0
-         */
-        segment_id: number;
     };
     query?: never;
-    url: '/api/projects/{project_id}/replays/{replay_id}/segments/{segment_id}';
+    url: '/api/projects/{project_id}/replays/{replay_id}/errors';
 };
 
-export type ReplaysGetSegmentErrors = {
+export type ReplaysErrorsErrors = {
     /**
      * Unauthorized
      */
@@ -12099,18 +12255,144 @@ export type ReplaysGetSegmentErrors = {
     404: ErrorResponse;
 };
 
-export type ReplaysGetSegmentError = ReplaysGetSegmentErrors[keyof ReplaysGetSegmentErrors];
+export type ReplaysErrorsError = ReplaysErrorsErrors[keyof ReplaysErrorsErrors];
 
-export type ReplaysGetSegmentResponses = {
+export type ReplaysErrorsResponses = {
     /**
-     * The segment's rrweb events
+     * The replay's errors, oldest first
      */
-    200: ReplayRecording;
+    200: Array<ReplayError>;
 };
 
-export type ReplaysGetSegmentResponse = ReplaysGetSegmentResponses[keyof ReplaysGetSegmentResponses];
+export type ReplaysErrorsResponse = ReplaysErrorsResponses[keyof ReplaysErrorsResponses];
 
-export type ReplaysGetSegmentVideoData = {
+export type ReplaysRecordingData = {
+    body?: never;
+    path: {
+        /**
+         * Project ID
+         */
+        project_id: number;
+        /**
+         * Replay ID
+         */
+        replay_id: string;
+    };
+    query?: never;
+    url: '/api/projects/{project_id}/replays/{replay_id}/recording';
+};
+
+export type ReplaysRecordingErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+};
+
+export type ReplaysRecordingError = ReplaysRecordingErrors[keyof ReplaysRecordingErrors];
+
+export type ReplaysRecordingResponses = {
+    /**
+     * The rrweb events of each segment, in segment order
+     */
+    200: Array<Array<unknown>>;
+};
+
+export type ReplaysRecordingResponse = ReplaysRecordingResponses[keyof ReplaysRecordingResponses];
+
+export type ReplaysTagsData = {
+    body?: never;
+    path: {
+        /**
+         * Project ID
+         */
+        project_id: number;
+        /**
+         * Replay ID
+         */
+        replay_id: string;
+    };
+    query?: never;
+    url: '/api/projects/{project_id}/replays/{replay_id}/tags';
+};
+
+export type ReplaysTagsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+};
+
+export type ReplaysTagsError = ReplaysTagsErrors[keyof ReplaysTagsErrors];
+
+export type ReplaysTagsResponses = {
+    /**
+     * The replay's tags, by key
+     */
+    200: Array<ReplayTag>;
+};
+
+export type ReplaysTagsResponse = ReplaysTagsResponses[keyof ReplaysTagsResponses];
+
+export type ReplaysTracesData = {
+    body?: never;
+    path: {
+        /**
+         * Project ID
+         */
+        project_id: number;
+        /**
+         * Replay ID
+         */
+        replay_id: string;
+    };
+    query?: never;
+    url: '/api/projects/{project_id}/replays/{replay_id}/traces';
+};
+
+export type ReplaysTracesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+};
+
+export type ReplaysTracesError = ReplaysTracesErrors[keyof ReplaysTracesErrors];
+
+export type ReplaysTracesResponses = {
+    /**
+     * The transactions of the replay's traces, oldest first
+     */
+    200: Array<ReplayTransaction>;
+};
+
+export type ReplaysTracesResponse = ReplaysTracesResponses[keyof ReplaysTracesResponses];
+
+export type ReplaysVideoData = {
     body?: never;
     path: {
         /**
@@ -12122,15 +12404,15 @@ export type ReplaysGetSegmentVideoData = {
          */
         replay_id: string;
         /**
-         * Segment number, from 0
+         * Segment ID, from 0
          */
         segment_id: number;
     };
     query?: never;
-    url: '/api/projects/{project_id}/replays/{replay_id}/segments/{segment_id}/video';
+    url: '/api/projects/{project_id}/replays/{replay_id}/videos/{segment_id}';
 };
 
-export type ReplaysGetSegmentVideoErrors = {
+export type ReplaysVideoErrors = {
     /**
      * Unauthorized
      */
@@ -12140,29 +12422,25 @@ export type ReplaysGetSegmentVideoErrors = {
      */
     403: ErrorResponse;
     /**
-     * Not found, or a web segment, which has no video
+     * Not found
      */
     404: ErrorResponse;
-    /**
-     * The range asked for is outside the video
-     */
-    416: ErrorResponse;
 };
 
-export type ReplaysGetSegmentVideoError = ReplaysGetSegmentVideoErrors[keyof ReplaysGetSegmentVideoErrors];
+export type ReplaysVideoError = ReplaysVideoErrors[keyof ReplaysVideoErrors];
 
-export type ReplaysGetSegmentVideoResponses = {
+export type ReplaysVideoResponses = {
     /**
-     * The segment's video, as the mobile SDK recorded it
+     * The MP4 of the screen during the segment
      */
-    200: ReplayVideo;
+    200: VideoBytes;
     /**
-     * The byte range asked for with `Range`
+     * The range of it asked for
      */
-    206: ReplayVideo;
+    206: VideoBytes;
 };
 
-export type ReplaysGetSegmentVideoResponse = ReplaysGetSegmentVideoResponses[keyof ReplaysGetSegmentVideoResponses];
+export type ReplaysVideoResponse = ReplaysVideoResponses[keyof ReplaysVideoResponses];
 
 export type SessionsGetStatsData = {
     body?: never;
@@ -15151,7 +15429,7 @@ export type StorageGetProjectsResponses = {
         project_id: number;
         project_name: string;
         /**
-         * Session replays' stored recordings, exact.
+         * Session replays' recordings, exact: what their files weigh on disk.
          */
         replays_bytes: number;
         replays_count: number;

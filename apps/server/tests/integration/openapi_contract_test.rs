@@ -43,8 +43,6 @@ impl Sink for Nowhere {
 const EMAIL: &str = "contract@example.test";
 const PASSWORD: &str = "contract-test-password";
 
-const CONTRACT_REPLAY: Uuid = Uuid::from_u128(0x36b75d9f_a11f_4545_9412_a96c41bdf691);
-
 /// Paths whose `GET` is a browser redirect, not a JSON API.
 const REDIRECTS: &[&str] = &[
     "/api/github/callback",
@@ -64,6 +62,8 @@ const NOT_SEEDED: &[&str] = &[
     "auth.ssoLink",
     // Bytes, not JSON, and the seed has no feedback screenshot.
     "events.downloadAttachment",
+    // Bytes too, of a mobile replay: replay_video_test reads one.
+    "replays.video",
     // No plugin registry configured (plugin_registry_test reads one).
     "plugins.registryReadme",
 ];
@@ -83,6 +83,7 @@ struct Seed {
     uptime_monitor_id: Uuid,
     integration_id: i32,
     metric_monitor_id: Uuid,
+    replay_id: Uuid,
 }
 
 fn test_config() -> Config {
@@ -272,42 +273,29 @@ async fn seed(db: &TestDb) -> (Seed, String) {
     .await
     .unwrap();
 
-    // A replay of one segment, which the seeded event happened in.
-    let replay = rustrak::models::replay::ReplayEvent::parse(
-        json!({
-            "replay_id": CONTRACT_REPLAY.simple().to_string(),
-            "segment_id": 0,
-            "timestamp": now.timestamp() as f64,
-            "user": {"id": "42"},
-        })
-        .to_string()
-        .as_bytes(),
-        None,
-        now,
-    )
-    .unwrap();
-    let recording = rustrak::services::replay::store::transcode(
-        b"{\"segment_id\":0}\n[{\"type\":4,\"data\":{\"href\":\"https://a.test/\"},\"timestamp\":1}]",
-        None,
-    )
-    .unwrap();
-    // A mobile segment, so its video is served too.
+    let replay_id = Uuid::new_v4();
+    let (event, recording) = crate::integration::replay_ingest_test::items(
+        replay_id,
+        0,
+        crate::integration::replay_ingest_test::SNAPSHOT,
+    );
     rustrak::services::replay::ReplayService::ingest(
         &db.pool,
+        &rustrak::services::replay::ReplayStore::new(test_config().replay_storage_path),
         project.id,
-        &replay,
-        &recording,
-        Some(b"\0\0\0\x18ftypmp42"),
-        now,
+        Some(&replay_id.simple().to_string()),
+        rustrak::services::replay::ReplaySegment {
+            event: Some(event.into()),
+            recording: recording.into(),
+            video: None,
+            scrub: None,
+        },
+        &crate::integration::replay_ingest_test::arrived(now),
+        async |_| Ok(()),
+        async {},
     )
     .await
     .unwrap();
-    sqlx::query("UPDATE events SET replay_id = $1 WHERE id = $2")
-        .bind(CONTRACT_REPLAY)
-        .bind(event_row_id)
-        .execute(&db.pool)
-        .await
-        .unwrap();
 
     let seed = Seed {
         project_id: project.id,
@@ -324,6 +312,7 @@ async fn seed(db: &TestDb) -> (Seed, String) {
         integration_id: 0,
         metric_monitor_id: Uuid::nil(),
         uptime_monitor_id: Uuid::nil(),
+        replay_id,
     };
     (seed, token.token)
 }
@@ -343,11 +332,10 @@ fn param_value(name: &str, path: &str, schema: &Value, seed: &Seed) -> String {
         "event_id" if path.contains("/events/sentry/") => seed.sdk_event_id.simple().to_string(),
         "event_id" => seed.event_row_id.to_string(),
         "transaction_id" => seed.transaction_id.to_string(),
-        "replay_id" => CONTRACT_REPLAY.to_string(),
-        "segment_id" => "0".into(),
         "span_id" => seed.span_row_id.to_string(),
         "group" => format!("{:016x}", CONTRACT_QUERY_GROUP),
         "log_id" => seed.log_id.to_string(),
+        "replay_id" => seed.replay_id.simple().to_string(),
         "rule_id" => seed.rule_id.to_string(),
         "monitor_id" if path.contains("/metric-monitors/") => seed.metric_monitor_id.to_string(),
         "monitor_id" => seed.uptime_monitor_id.to_string(),

@@ -743,26 +743,3 @@ fn test_parse_sentry_javascript_style_envelope() {
     assert_eq!(result.headers.event_id, Some("abc123def456".to_string()));
     assert!(result.headers.dsn.is_some());
 }
-
-#[test]
-fn test_replay_items_map_to_their_variants_and_a_recording_keeps_its_bytes() {
-    // A recording is a JSON header line, then zlib bytes: one of them may
-    // spell a `\u0000` escape, which a JSON item would lose.
-    let mut recording = b"{\"segment_id\":0}\n".to_vec();
-    recording.extend_from_slice(b"\x78\x9c\\u0000\x00\xff\n");
-    let mut data = b"{\"event_id\":\"36b75d9fa11f45459412a96c41bdf691\"}\n".to_vec();
-    data.extend(b"{\"type\":\"replay_event\"}\n{\"replay_id\":\"x\"}\n");
-    data.extend(
-        format!(
-            "{{\"type\":\"replay_recording\",\"length\":{}}}\n",
-            recording.len()
-        )
-        .bytes(),
-    );
-    data.extend(&recording);
-    data.push(b'\n');
-    let envelope = EnvelopeParser::new(data.into()).parse().unwrap();
-    let types: Vec<&str> = envelope.items.iter().map(item_type).collect();
-    assert_eq!(types, ["replay_event", "replay_recording"]);
-    assert_eq!(raw_payload(&envelope.items[1]), Some(&recording[..]));
-}

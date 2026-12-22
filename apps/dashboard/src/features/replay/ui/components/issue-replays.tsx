@@ -1,38 +1,50 @@
-import type { ReplaySummary } from '@rustrak/client';
+import type { Replay } from '@rustrak/client';
+import { formatClock } from '@rustrak/ui';
+import { replayHref } from '@/features/replay/lib/href';
 import { useTranslations } from '@/shared/i18n/use-translations';
 import { Link } from '@/shared/ui/components/link';
-import { ReplayList } from './replay-list';
+import { RelativeTime } from '@/shared/ui/components/relative-time';
 
-/**
- * The replays around an event: the one recording it, when the SDK linked
- * one, then every replay that saw an error of the same issue.
- */
+/** The latest replays that recorded one of an issue's errors. */
 export function IssueReplays({
   projectId,
-  replayId,
+  issueId,
   replays,
+  total,
 }: {
   projectId: number;
-  /** The event's own replay, as its `contexts.replay` names it. */
-  replayId: string | null;
-  replays: ReplaySummary[];
+  issueId: string;
+  replays: Replay[];
+  /** Every replay of the issue, of which `replays` are the latest. */
+  total: number;
 }) {
   const t = useTranslations('replays');
-  const href = (id: string) => `/projects/${projectId}/replays/${id}`;
-  const others = replays.filter((r) => r.id !== replayId);
   return (
-    <div className="flex flex-col gap-3">
-      {replayId && (
-        <Link
-          href={href(replayId)}
-          className="text-sm font-medium text-fg-brand hover:underline"
-        >
-          {t('watchEventReplay')}
-        </Link>
-      )}
-      {others.length > 0 && (
-        <ReplayList replays={others} href={(replay) => href(replay.id)} />
-      )}
+    <div className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-1">
+        {replays.map((replay) => (
+          <li key={replay.id}>
+            <Link
+              href={replayHref(projectId, replay.id)}
+              className="flex items-center justify-between gap-2 rounded-sm text-meta hover:text-fg"
+            >
+              <span className="text-fg-secondary">
+                <RelativeTime at={replay.started_at} />
+              </span>
+              <span className="text-fg-subtle tabular-nums">
+                {formatClock(replay.duration)} ·{' '}
+                {t('errorCount', { count: replay.count_errors })}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <Link
+        href={`/projects/${projectId}/replays?issue=${issueId}`}
+        className="text-fg-brand text-meta hover:underline"
+      >
+        {t('seeAll', { count: total })}
+      </Link>
     </div>
   );
 }
