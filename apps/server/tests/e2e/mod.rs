@@ -22,3 +22,5 @@ mod issue_merge_test;
 #[cfg(feature = "postgres")]
 #[path = "../integration/issue_unmerge_test.rs"]
 mod issue_unmerge_test;
+#[path = "../integration/legacy_replays_test.rs"]
+mod legacy_replays_test;

@@ -11,7 +11,7 @@
 //! rather than spares a number next to one.
 
 use std::borrow::Cow;
-use std::net::IpAddr;
+use std::net::{Ipv4Addr, Ipv6Addr};
 
 /// What a scrubbed value becomes: Relay's `:filter` redaction.
 pub const FILTERED: &str = "[Filtered]";
@@ -109,7 +109,10 @@ fn bounded(bytes: &[u8], start: usize, end: usize) -> bool {
 }
 
 /// Card numbers: 13 to 19 digits, single spaces or dashes allowed between
-/// them, starting as card networks do (2 to 6) and passing the Luhn check.
+/// groups of them, starting as card networks do (2 to 6) and passing the
+/// Luhn check. Every group but the last has 4 digits or more, as cards are
+/// written: coordinates of a drawing, in twos and threes, pass Luhn one time
+/// in ten.
 fn cards(bytes: &[u8], spans: &mut Vec<(usize, usize)>) {
     let mut i = 0;
     while i < bytes.len() {
@@ -118,33 +121,48 @@ fn cards(bytes: &[u8], spans: &mut Vec<(usize, usize)>) {
             continue;
         }
         let start = i;
+        let first_end = digits_end(bytes, start);
+        // The longest run of whole groups that is a card: the next number
+        // in the text may be another one, or nothing to do with it.
+        let mut card = None;
         let mut digits = Vec::with_capacity(19);
-        let mut end = i;
-        let mut j = i;
-        while j < bytes.len() && digits.len() <= 19 {
-            if bytes[j].is_ascii_digit() {
-                digits.push(bytes[j] - b'0');
-                j += 1;
-                end = j;
-            } else if matches!(bytes[j], b' ' | b'-')
-                && j + 1 < bytes.len()
-                && bytes[j + 1].is_ascii_digit()
-                && end == j
-            {
-                j += 1;
-            } else {
+        let mut group = start;
+        loop {
+            let end = digits_end(bytes, group);
+            if digits.len() + (end - group) > 19 {
                 break;
             }
+            digits.extend(bytes[group..end].iter().map(|b| b - b'0'));
+            if digits.len() >= 13
+                && (2..=6).contains(&digits[0])
+                && bounded(bytes, start, end)
+                && luhn(&digits)
+            {
+                card = Some(end);
+            }
+            let next = end + 1;
+            if end - group < 4
+                || !matches!(bytes.get(end), Some(b' ' | b'-'))
+                || !bytes.get(next).is_some_and(u8::is_ascii_digit)
+            {
+                break;
+            }
+            group = next;
         }
-        if (13..=19).contains(&digits.len())
-            && (2..=6).contains(&digits[0])
-            && bounded(bytes, start, end)
-            && luhn(&digits)
-        {
+        if let Some(end) = card {
             spans.push((start, end));
         }
-        i = end.max(start + 1);
+        // Without one, a card may still start at the next group.
+        i = card.unwrap_or(first_end);
     }
+}
+
+/// Where the digits that start at `start` end.
+fn digits_end(bytes: &[u8], start: usize) -> usize {
+    bytes[start..]
+        .iter()
+        .position(|b| !b.is_ascii_digit())
+        .map_or(bytes.len(), |length| start + length)
 }
 
 fn luhn(digits: &[u8]) -> bool {
@@ -280,9 +298,8 @@ fn bearer(bytes: &[u8], spans: &mut Vec<(usize, usize)>) {
 }
 
 /// IPv4 and IPv6 addresses standing alone: a run of hex digits, `.` and
-/// `:` with no letter or digit on either side, that parses as an address.
-/// An IPv6 address needs two colons and a digit, so `::before` in a style
-/// sheet or `std::vec` in text stay as they are.
+/// `:` with no letter or digit on either side, that parses as an address
+/// once its port and the punctuation after it are left out.
 fn ips(text: &str, spans: &mut Vec<(usize, usize)>) {
     let bytes = text.as_bytes();
     let part = |b: u8| b.is_ascii_hexdigit() || b == b'.' || b == b':';
@@ -296,22 +313,29 @@ fn ips(text: &str, spans: &mut Vec<(usize, usize)>) {
         while i < bytes.len() && part(bytes[i]) {
             i += 1;
         }
-        // A sentence's full stop is not part of the address.
-        let mut end = i;
-        while end > start && matches!(bytes[end - 1], b'.' | b':') {
-            end -= 1;
-        }
-        if end <= start || !bounded(bytes, start, i) {
-            continue;
-        }
-        let candidate = &text[start..end];
-        let colons = candidate.bytes().filter(|&b| b == b':').count();
-        let looks_v6 = colons >= 2 && candidate.bytes().any(|b| b.is_ascii_digit());
-        let looks_v4 = colons == 0 && candidate.bytes().filter(|&b| b == b'.').count() == 3;
-        if (looks_v4 || looks_v6) && candidate.parse::<IpAddr>().is_ok() {
-            spans.push((start, end));
+        if bounded(bytes, start, i)
+            && let Some(length) = address(&text[start..i])
+        {
+            spans.push((start, start + length));
         }
     }
+}
+
+/// How much of `run`, from its start, is an address. An IPv6 address needs
+/// two colons and a digit, so `::before` in a style sheet or `std::vec` in
+/// text stay as they are.
+fn address(run: &str) -> Option<usize> {
+    // A sentence's full stop is not part of the address.
+    let run = run.trim_end_matches('.');
+    let v4 = run.split(':').next().unwrap_or_default();
+    if v4.parse::<Ipv4Addr>().is_ok() {
+        return Some(v4.len());
+    }
+    // `2001:db8::` ends in colons of its own; `2001:db8::1:` does not.
+    [run, run.strip_suffix(':').unwrap_or(run)]
+        .into_iter()
+        .find(|v6| v6.bytes().any(|b| b.is_ascii_digit()) && v6.parse::<Ipv6Addr>().is_ok())
+        .map(str::len)
 }
 
 fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -351,6 +375,29 @@ mod tests {
         // Part of a longer number or a word.
         assert_eq!(scrub("x4111111111111111"), "x4111111111111111");
         assert_eq!(scrub("41111111111111110000"), "41111111111111110000");
+    }
+
+    #[test]
+    fn a_card_number_is_filtered_whatever_number_is_next_to_it() {
+        assert_eq!(
+            scrub("4111111111111111 5555555555554444"),
+            "[Filtered] [Filtered]"
+        );
+        assert_eq!(
+            scrub("4111 1111 1111 1111 5555 5555 5555 4444"),
+            "[Filtered] [Filtered]"
+        );
+        assert_eq!(scrub("4111111111111111 12/27"), "[Filtered] 12/27");
+        assert_eq!(scrub("qty 42 4111111111111111"), "qty 42 [Filtered]");
+        assert_eq!(scrub("2025 4111111111111111"), "2025 [Filtered]");
+    }
+
+    #[test]
+    fn coordinates_are_not_a_card_number() {
+        // 16 digits that pass Luhn, in groups no card is written in.
+        let path = "41 11 11 11 11 11 11 11";
+        assert_eq!(scrub(path), path);
+        assert_eq!(scrub("411-111-111-111-1111"), "411-111-111-111-1111");
     }
 
     #[test]
@@ -414,6 +461,27 @@ mod tests {
             "v1.2.3.4b",
             "12:30:45",
         ] {
+            assert_eq!(scrub_ips(text), text);
+        }
+    }
+
+    #[test]
+    fn an_address_is_filtered_with_a_port_or_a_trailing_compression() {
+        for (text, expected) in [
+            (
+                "http://203.0.113.9:8080/orders",
+                "http://[Filtered]:8080/orders",
+            ),
+            ("203.0.113.9:8080", "[Filtered]:8080"),
+            ("peer 203.0.113.9: refused", "peer [Filtered]: refused"),
+            ("http://[2001:db8::1]:8080/", "http://[[Filtered]]:8080/"),
+            ("net 2001:db8:: up", "net [Filtered] up"),
+            ("net 2001:db8::.", "net [Filtered]."),
+            ("from 2001:db8::1: refused", "from [Filtered]: refused"),
+        ] {
+            assert_eq!(scrub_ips(text), expected);
+        }
+        for text in ["1.2.3:80", "999.1.1.1:80", "10:20:30:", "app.js:10:20"] {
             assert_eq!(scrub_ips(text), text);
         }
     }

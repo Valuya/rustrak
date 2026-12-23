@@ -67,7 +67,7 @@ The project's [Prevent storing IP addresses](/usage/projects#ip-addresses) appli
 
 What the SDK leaves unmasked can still hold a secret: a card number typed into a field you unmasked, a token in an attribute, a password in a fetched URL. As Sentry's Relay does, Rustrak scrubs each recording as it stores it, and every string in it becomes `[Filtered]` where it holds:
 
-- a card number (13 to 19 digits that pass the Luhn check),
+- a card number (13 to 19 digits that pass the Luhn check, in one piece or in groups of four or more as cards are written),
 - the body of a PEM private key,
 - the `user:password` of a URL,
 - a bearer token,
