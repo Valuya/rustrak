@@ -30,9 +30,16 @@ use uuid::Uuid;
 
 /// The quota every test server runs with unless a test sets its own.
 pub fn rate_limit() -> RateLimitConfig {
+    // On Postgres every test, run and local server counts on the one
+    // `installation` row: its quota must not fill up. Each project has its own.
+    let (per_minute, per_hour) = if cfg!(feature = "postgres") {
+        (i64::MAX, i64::MAX)
+    } else {
+        (1000, 10000)
+    };
     RateLimitConfig {
-        max_events_per_minute: 1000,
-        max_events_per_hour: 10000,
+        max_events_per_minute: per_minute,
+        max_events_per_hour: per_hour,
         max_events_per_project_per_minute: 500,
         max_events_per_project_per_hour: 5000,
     }
@@ -152,6 +159,9 @@ pub async fn create_test_token(pool: &DbPool) -> String {
 }
 
 pub async fn create_test_project(pool: &DbPool, name: &str) -> Project {
+    // Every test and run shares the one Postgres database.
+    #[cfg(feature = "postgres")]
+    let name = &format!("{name} {}", Uuid::new_v4().simple());
     ProjectService::create(
         pool,
         CreateProject {
@@ -332,20 +342,20 @@ where
 }
 
 /// Polls `check` until it returns `Some`, for work a background task finishes
-/// later. Panics after 10 s.
+/// later. Panics after 60 s: suites running at once on a busy machine are slow.
 pub async fn eventually<T, F, Fut>(mut check: F) -> T
 where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = Option<T>>,
 {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
     loop {
         if let Some(value) = check().await {
             return value;
         }
         assert!(
             std::time::Instant::now() < deadline,
-            "condition not met within 10 s"
+            "condition not met within 60 s"
         );
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
