@@ -33,6 +33,7 @@ mod ingest_test;
 mod issue_merge_test;
 mod issue_unmerge_test;
 mod issues_api_test;
+mod legacy_replays_test;
 mod list_indexes_test;
 mod list_scale_test;
 mod logs_api_test;
