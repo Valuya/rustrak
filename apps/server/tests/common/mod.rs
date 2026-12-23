@@ -30,9 +30,16 @@ use uuid::Uuid;
 
 /// The quota every test server runs with unless a test sets its own.
 pub fn rate_limit() -> RateLimitConfig {
+    // On Postgres every test, run and local server counts on the one
+    // `installation` row: its quota must not fill up. Each project has its own.
+    let (per_minute, per_hour) = if cfg!(feature = "postgres") {
+        (i64::MAX, i64::MAX)
+    } else {
+        (1000, 10000)
+    };
     RateLimitConfig {
-        max_events_per_minute: 1000,
-        max_events_per_hour: 10000,
+        max_events_per_minute: per_minute,
+        max_events_per_hour: per_hour,
         max_events_per_project_per_minute: 500,
         max_events_per_project_per_hour: 5000,
     }

@@ -42,10 +42,9 @@ pub(crate) async fn ingest(
     .await
     .unwrap();
     let limits = RateLimitConfig {
-        max_events_per_minute: 1000,
-        max_events_per_hour: 10000,
         max_events_per_project_per_minute: 1000,
         max_events_per_project_per_hour: 10000,
+        ..crate::common::rate_limit()
     };
     process_error_event(
         pool,
